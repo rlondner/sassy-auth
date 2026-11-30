@@ -4,6 +4,40 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-11-30
+
+Zero commits landed on `dev` since 2026-11-25 (`2c8f837`, `fix(ci):
+fail bump job on turbo errors, bump on dev tip, tighten loop guard`)
+— five straight days frozen, nothing to diff. `dev`'s daily Trivy
+scan is green, but `typecheck`, `unit-tests`, and `Version bump` stay
+**red**, unchanged since 2026-11-25, because of the pre-existing
+`better-auth` lockfile mismatch (bug-0306).
+
+**No new code bugs found this run.** Re-checked `scripts/
+bump-versions.mjs` and `.github/workflows/version-bump.yml` end to
+end: the "Dispatch staging deploy" step still fires on every push to
+`dev` regardless of whether anything was actually bumped, but that's
+already filed and fixed on an open branch (bug-0309/PR #487) — no new
+bug to file for it.
+
+**The open-PR backlog kept growing instead of draining.** All eight
+PRs against `dev` opened since 2026-11-25 (#482–#489: bug-0306
+through bug-0309, plus the 2026-11-25/26/27/29 daily-review PRs) are
+still `MERGEABLE` but stuck `UNSTABLE` — none can go fully green until
+bug-0306 (the lockfile fix) merges first, and bug-0306 can't merge
+while every PR's required checks stay red behind it. **bug-0299**
+(PR #468, 4 CRITICAL CVEs incl. `better-auth`'s OAuth-state-as-magic-
+link, CVE-2026-114607) is now **20 days** old and still `CONFLICTING`.
+See TODO for the recommendation.
+
+### Risky patterns / missing tests
+
+See [TODO_2026-11-30.md](./docs/history/todo/TODO_2026-11-30.md) for
+follow-ups (the chicken-and-egg CI block on bug-0306, bug-0299 still
+conflicting, the 8-PR open backlog) and
+[BUGS_2026-11-30.md](./docs/history/bugs/BUGS_2026-11-30.md) for the
+full verification catalog.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
