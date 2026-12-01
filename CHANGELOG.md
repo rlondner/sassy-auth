@@ -4,6 +4,38 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-01
+
+Zero commits landed on `dev` in the last 24h — `dev` is still frozen at
+`2c8f837`, now **6 days** (since 2026-11-25). CI on `dev` is unchanged:
+`typecheck`, `unit-tests`, and `bump` red (bug-0306's lockfile drift),
+Trivy green. The open-PR backlog is unchanged in membership (#482–#490,
+9 PRs, all `MERGEABLE`/`UNSTABLE`), just a day older each.
+
+**Found and fixed a live, untracked CVE: `dompurify` 3.4.15
+(GHSA-cg2g-xh64-v4q7) on `dev` since 2026-11-24.** Filed as
+[bug-0310](docs/history/bugs/bug-0310.md). This CVE was one of four
+bug-0299 was filed against on 2026-11-10; bug-0299's actual fix PR (#468)
+never merged (stale base) and was closed on 2026-11-25 once three of its
+four fixes were independently re-done directly on `dev` (commit
+`997f614`) — but the `dompurify` override didn't make it into that
+rewrite, and closing #468 left no trace on `dev` that the batch was ever
+tracked, so no later review caught the gap. Fixed in PR #491:
+`pnpm.overrides.dompurify` pinned to `^3.4.17`, lockfile regenerated,
+scoped to that one package. Backfilled `bug-0299.md` and `bug-0300.md`
+onto `dev` (they only ever existed on #468's branch) so the CVE batch and
+the `better-auth` 1.0→1.7.7 migration it required have an audit trail.
+
+See [TODO_2026-12-01.md](./docs/history/todo/TODO_2026-12-01.md) and
+[BUGS_2026-12-01.md](./docs/history/bugs/BUGS_2026-12-01.md) for detail.
+
+### Risky patterns / missing tests
+
+No new source commits to review. Re-confirmed the standing finding from
+every review since 2026-11-25: the 6-day CI deadlock (bug-0306) blocks
+every other PR's required checks from going green, and is the actual
+bottleneck — not a lack of defect-filing.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
