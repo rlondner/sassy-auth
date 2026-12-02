@@ -4,6 +4,41 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-02
+
+Zero commits landed on `dev` since 2026-11-25 (`2c8f837`) — eight
+straight days frozen. `unit-tests`, `typecheck`, `e2e`, and the
+`Version bump` job have all been **red on `dev` for 7 days straight**
+(since 2c8f837's own CI run at 2026-11-25T02:56Z) because of a single
+`pnpm-lock.yaml` specifier mismatch (`better-auth: 1.7.7` vs
+`apps/auth-server/package.json`'s `^1.7.7`) that `pnpm install
+--frozen-lockfile` rejects outright — every job fails at the install
+step before it runs anything. The fix has existed, unmerged, since
+2026-11-26: **PR #482 (bug-0306)**, a one-line lockfile change. This is
+now the 7th consecutive daily review to report this exact blocker with
+no change in status.
+
+**New this run: filed and fixed bug-0311** — the daily *scheduled*
+Trivy CVE scan has been reporting `success` every day since 2026-11-25
+even though a live CRITICAL CVE (`dompurify`, bug-0310) sat unpatched
+on `dev` the whole time, because its only hard-fail step is gated to
+`pull_request` events and never runs on `schedule`. Fixed in PR #493 by
+also running that step on `schedule`. This is a process-visibility bug,
+not a new dependency CVE — bug-0310 itself (the dompurify patch) was
+already filed and fixed in PR #491 on 2026-12-01 and remains open,
+unmerged.
+
+**No other new code bugs found.** No new commits reached `dev` to
+review; the open-PR backlog (now 12: #482–#493) was re-scanned for
+anything not already tracked and nothing new surfaced.
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-02.md](./docs/history/todo/TODO_2026-12-02.md) for
+follow-ups and
+[BUGS_2026-12-02.md](./docs/history/bugs/BUGS_2026-12-02.md) for the
+full verification catalog.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
