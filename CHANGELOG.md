@@ -4,6 +4,38 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-03
+
+Zero commits landed on `dev` since 2026-11-25 (`2c8f837`) — **8 straight
+days frozen**, nothing to diff, and zero activity on any branch
+(local or remote) in the last 24h.
+
+**No new bugs found this run.** Verification-only pass: re-confirmed
+the two existing session-revocation-on-sensitive-change fixes
+(bug-0275 2FA enrollment, bug-0276 password reset) are both still
+correctly configured, and checked for a third instance (email/password
+change while logged in) — no such UI exists yet in `apps/admin`, so
+there's nothing there to check yet. Also diffed all 67 `.env.example`
+variables against the README's env-var tables — no drift found.
+
+**Standing blocker unchanged.** PR #482 (bug-0306, `better-auth`
+lockfile-specifier fix) is still the single root cause of the CI
+deadlock, now 8 days old, and still can't pass its own required
+checks for the same self-referential reason. See TODO for the
+recommended merge order of the 13-PR backlog.
+
+**Recovered a stale untracked review draft**
+(`docs/history/code_reviews/CR_2026-12-02.md`, left by an earlier
+same-day attempt) — same "recover, don't discard" convention as
+every prior occurrence of this pattern; verified it adds no new
+information beyond what already landed in PR #494, and committed it
+rather than leaving it to rot.
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-03.md](./docs/history/todo/TODO_2026-12-03.md) for
+the full backlog-merge recommendation.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
