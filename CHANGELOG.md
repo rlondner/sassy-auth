@@ -4,6 +4,45 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-06
+
+Zero commits landed on `dev` since 2026-11-25 (`2c8f837`) — **11 straight days
+frozen**, nothing to diff (`git log --since="24 hours ago" --all` found no activity
+on any branch, local or remote, either). Ran a verification-only pass instead.
+
+**The CI deadlock is unchanged, confirmed via live run logs.** `typecheck`, `e2e`
+and `Version bump` have failed on every run against `dev`'s tip since
+2026-11-25T02:56Z with the same root cause first diagnosed on 2026-12-02:
+`pnpm install --frozen-lockfile` fails with `ERR_PNPM_OUTDATED_LOCKFILE` because
+`apps/auth-server/package.json` declares `better-auth: "^1.7.7"` while
+`pnpm-lock.yaml` records the bare specifier `1.7.7`. The one-line fix has existed
+unmerged since 2026-11-25 as **bug-0306 (PR #482)** and cannot pass its own CI gate
+because of the exact thing it fixes — this is now its **11th** consecutive day
+unresolved. Admin-merging #482 remains the single highest-leverage action
+available; nothing else in the backlog can go green until it lands.
+
+**Filed bug-0312 (PR #496, fixed in-PR):** both `uses:` steps in `trivy.yml`
+pinned `aquasecurity/trivy-action` to the mutable `@master` tag while the
+workflow holds `security-events: write` and runs on every PR plus the daily
+`schedule` trigger. Pinned both to the `v0.36.0` tag's commit SHA. This was
+flagged as a recommendation in the recovered 2026-12-03 review draft (see below)
+but not filed as its own bug until this run.
+
+**Recovered a stale untracked review draft.** `CR_2026-12-03.md` had been written
+by an earlier same-day attempt (fired independently of the main daily-review
+automation, per its own footer) but never committed. Verified it reaches the
+same conclusions as the committed PR #495 bundle plus one unique item (the
+trivy-action pinning recommendation, now bug-0312) — committed it rather than
+discarding it, per the standing "recover, don't discard" convention.
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-06.md](./docs/history/todo/TODO_2026-12-06.md) for follow-ups
+(open-PR backlog count, a general untested-UI-chrome-components pattern, a
+Dependabot config recommendation for GitHub Actions) and
+[BUGS_2026-12-06.md](./docs/history/bugs/BUGS_2026-12-06.md) for the full
+verification catalog.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
