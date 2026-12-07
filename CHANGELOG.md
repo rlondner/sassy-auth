@@ -4,6 +4,45 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-07
+
+Zero commits landed on `dev` since 2026-11-25 (`2c8f837`) — **12 straight
+days frozen**, nothing to diff (`git log --since="24 hours ago" --all` found
+no activity on any branch, local or remote, either). Ran a
+verification-only pass instead.
+
+**The CI deadlock is unchanged.** `typecheck`, `e2e` and `Version bump` have
+failed on every run against `dev`'s tip since 2026-11-25T02:56Z with the
+same root cause first diagnosed on 2026-12-02: `pnpm install
+--frozen-lockfile` fails with `ERR_PNPM_OUTDATED_LOCKFILE` because
+`apps/auth-server/package.json` declares `better-auth: "^1.7.7"` while
+`pnpm-lock.yaml` records the bare specifier `1.7.7`. The one-line fix has
+existed unmerged since 2026-11-25 as **bug-0306 (PR #482)** and cannot pass
+its own CI gate because of the exact thing it fixes — now its **12th**
+consecutive day unresolved. The scheduled daily Trivy scan on `dev` is
+unaffected by this and remains green. Admin-merging #482 remains the single
+highest-leverage action available.
+
+**Filed bug-0313 (PR #498, fixed in-PR):** no Dependabot (or Renovate)
+config existed for the `github-actions` ecosystem, so the SHA bug-0312
+pinned `trivy-action` to — and every major-version-tagged Action across
+`.github/workflows/` — had no automated bump path. Added
+`.github/dependabot.yml` with a weekly `github-actions` update job. This
+was recommended in TODO_2026-12-06.md as a follow-up to bug-0312 but not
+filed as its own bug until this run.
+
+**Verified, no changes needed:** re-swept all workflow files for other
+unpinned third-party Actions (none beyond the already-filed bug-0312), and
+re-checked `.env.example` against `README.md` (66 vars, no drift — README
+already documents full dev-machine setup).
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-07.md](./docs/history/todo/TODO_2026-12-07.md) for
+follow-ups (open-PR backlog now at 16, recommended admin-merge order) and
+[BUGS_2026-12-07.md](./docs/history/bugs/BUGS_2026-12-07.md) for the full
+verification catalog.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
