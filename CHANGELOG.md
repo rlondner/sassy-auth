@@ -4,6 +4,49 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-08
+
+This entry stacks above the still-unmerged 2026-11-25 through 2026-12-07
+daily-review bundles (PRs #484–#499) — `dev` itself has not advanced since
+`2c8f837` (2026-11-25), so this file's own "last real" entry on `dev` is
+still 2026-11-24 until an admin-merge pass lands.
+
+Zero commits landed on `dev` in the last 24h (`git log --since="24 hours
+ago" --all` found only the prior day's own review-run commits on unmerged
+PR branches #498/#499, not `dev`) — **13 straight days frozen**, same as
+every review since 2026-12-02.
+
+**Found and fixed a second, independent reason nothing has merged
+(bug-0314, PR #500).** Re-ran the CI-health-check habit and, this time,
+looked past the standing bug-0306 lockfile deadlock to read bug-0306/PR
+#482's own CI run in full (`gh run view --log-failed`): `typecheck` and
+`unit-tests` actually **pass** on #482 (its lockfile fix unblocks itself),
+and the PR is `MERGEABLE` — but `admin-e2e` still fails, on a test
+(`oauth-authorize-flow.spec.ts`) that nothing in the bug-0306 fix touches.
+Root cause: bug-0305 (PR #479, merged 2026-11-24) reordered `/authorize`'s
+validation so a missing-PKCE request now redirects the error to the
+client's `redirect_uri` (RFC 6749 §4.1.2.1) instead of the admin's
+`/oauth-error` page; bug-0305's own PR updated the matching unit test but
+missed this e2e spec, which has asserted the old redirect target — and
+failed — on every `admin-e2e` run against `dev`'s tip for two weeks.
+**Practical upshot: even an admin-merge of #482 today would still land
+with a known-red required check**; #500 needs to merge alongside (or
+before) it.
+
+**Recovered `docs/history/code_reviews/CR_2026-12-07.md`**, an untracked,
+complete, same-day `/code-review`-style pass left over from yesterday
+(not a stale/partial stub) — verified it adds nothing beyond what's
+already in PR #499's own BUGS/TODO files and committed it rather than
+leaving it to rot, per the standing "recover, don't discard" convention.
+
+No README or `.env.example` drift found (re-checked, unchanged since the
+2026-12-07 pass confirmed zero drift).
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-08.md](./docs/history/todo/TODO_2026-12-08.md) for the
+current backlog/merge-order recommendation.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
