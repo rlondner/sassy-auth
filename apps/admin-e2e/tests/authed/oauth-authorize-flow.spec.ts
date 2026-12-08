@@ -108,7 +108,7 @@ test.describe('OAuth authorize → admin /oauth-error redirect (super-admin auth
     expect(finalUrl.searchParams.get('state')).toBe('pw-state-org-mismatch')
   })
 
-  test('missing PKCE parameters redirects to /oauth-error?code=invalid_request', async ({
+  test('missing PKCE parameters redirects to the client redirect_uri with error=invalid_request', async ({
     page,
     request,
   }) => {
@@ -123,10 +123,17 @@ test.describe('OAuth authorize → admin /oauth-error redirect (super-admin auth
       }),
     )
 
+    // bug-0305 (PR #479) moved the redirect_uri check before the PKCE
+    // check, so by the time the missing-PKCE error is thrown
+    // redirectUriValidated is already true. Per RFC 6749 §4.1.2.1 the
+    // controller's catch block then sends the error back to the client's
+    // own redirect_uri instead of bouncing to the admin's /oauth-error
+    // page — this test previously asserted the pre-bug-0305 behavior.
     const finalUrl = new URL(page.url())
-    expect(finalUrl.origin).toBe(new URL(ADMIN_URL).origin)
-    expect(finalUrl.pathname).toBe('/oauth-error')
-    expect(finalUrl.searchParams.get('code')).toBe('invalid_request')
+    expect(finalUrl.origin + finalUrl.pathname).toBe(`${platformApp.url.replace(/\/$/, '')}/cb`)
+    expect(finalUrl.searchParams.get('error')).toBe('invalid_request')
+    expect(finalUrl.searchParams.get('error_description')).toBe('invalid_request')
+    expect(finalUrl.searchParams.get('state')).toBe('pw-state-no-pkce')
   })
 
   test('valid authorize call redirects back to redirect_uri with a code (success path)', async ({
