@@ -11,6 +11,7 @@ import { PasswordPolicy } from '@sassy-auth/types';
 import type { ActivationEmailBranding } from '@sassy-auth/types';
 import { randomBytes, randomUUID } from 'crypto';
 import { auth } from '../auth/auth.config';
+import type { AuthApiExtras } from '../auth/auth-api-extras';
 import { SqidService } from '../common/sqid/sqid.service';
 import { generatePendingPublicId } from '../common/pending-public-id';
 import { resolvePasswordPolicy, validatePasswordOrThrow } from '../auth/password-policy';
@@ -28,8 +29,9 @@ import { OauthService } from '../token/oauth.service';
 import { resolveRequiredConsent } from '../consent/resolve-required-consent';
 import { recordConsent } from '../consent/record-consent';
 import { resolveCountryFromIp } from '../common/geoip/geoip.service';
-import { assertRedirectUriAllowed } from '../token/redirect-uri';
+import { assertRedirectUriAllowed, isCustomSchemeRedirect } from '../token/redirect-uri';
 import { OAUTH_AUTHORIZE_PATH } from '../token/oauth-metadata';
+import { resolveSocialSignupEligibility } from '../social/resolve-social-signup-eligibility';
 
 /**
  * BetterAuth (v1.6.x) throws an APIError instance when sign-up fails.
@@ -345,7 +347,11 @@ export class RegistrationService {
       // A public client's code must carry a PKCE challenge to be
       // redeemable; a confidential client's client secret substitutes for
       // one.
-      if (redirectUri && (codeChallenge || isConfidential)) {
+      // Same custom-scheme-forces-PKCE rule as /authorize (token.controller.ts):
+      // a confidential app's client secret doesn't substitute for PKCE when
+      // the redirect itself is a mobile/native custom scheme.
+      const pkceRequired = !isConfidential || (redirectUri !== null && isCustomSchemeRedirect(redirectUri));
+      if (redirectUri && (codeChallenge || !pkceRequired)) {
         const code = await this.oauthService.generateCode(
           saUserPublicId,
           app.publicId,
@@ -445,7 +451,10 @@ export class RegistrationService {
 
     const branding = (app.activationEmailOverride ?? undefined) as ActivationEmailBranding | undefined;
     await sendVerificationCode(
-      { createOtp: (d) => auth.api.createVerificationOTP({ body: d }), emailer: getEmailer() },
+      {
+        createOtp: (d) => (auth.api as unknown as AuthApiExtras).createVerificationOTP({ body: d }),
+        emailer: getEmailer(),
+      },
       { email: dto.email, firstName: 'there', appName: app.name, branding },
     );
 
@@ -471,7 +480,7 @@ export class RegistrationService {
 
   async verifyRegistrationCode(dto: VerifyRegistrationCodeDto): Promise<{ ok: true }> {
     try {
-      await auth.api.checkVerificationOTP({
+      await (auth.api as unknown as AuthApiExtras).checkVerificationOTP({
         body: { email: dto.email, type: 'email-verification', otp: dto.otp },
       });
     } catch (e: unknown) {
@@ -522,7 +531,9 @@ export class RegistrationService {
     // pass the non-consuming checkVerificationOTP check earlier).
     let baUserId: string;
     try {
-      const result = await auth.api.verifyEmailOTP({ body: { email: dto.email, otp: dto.otp } });
+      const result = await (auth.api as unknown as AuthApiExtras).verifyEmailOTP({
+        body: { email: dto.email, otp: dto.otp },
+      });
       baUserId = result.user.id;
     } catch (e: unknown) {
       throw this.mapOtpError(e);
@@ -575,6 +586,10 @@ export class RegistrationService {
   ): Promise<{
     name: string;
     hasDefaultOrg: boolean;
+    // Design doc §5a: the same signal /signup uses to decide whether to show
+    // social buttons at all — not just the login page's "do we skip the
+    // companyName field" question hasDefaultOrg already answers.
+    canSocialSignup: boolean;
     passwordPolicy: PasswordPolicy;
     logo: string | null;
     favicon: string | null;
@@ -594,6 +609,7 @@ export class RegistrationService {
       select: {
         name: true,
         defaultOrgId: true,
+        defaultRoleId: true,
         passwordPolicyOverride: true,
         logo: true,
         favicon: true,
@@ -612,6 +628,7 @@ export class RegistrationService {
     return {
       name: app.name,
       hasDefaultOrg: app.defaultOrgId !== null,
+      canSocialSignup: resolveSocialSignupEligibility(app),
       passwordPolicy: resolvePasswordPolicy(app),
       logo: app.logo ?? null,
       favicon: app.favicon ?? null,

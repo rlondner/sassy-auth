@@ -44,7 +44,7 @@
       "name": "App Name",
       "url": "App URL",
       "redirectUris": "Redirect URIs",
-      "redirectUrisHint": "Explicit login and post-logout URIs this app is allowed to redirect to.",
+      "redirectUrisHint": "Explicit login and post-logout URIs this app is allowed to redirect to. For mobile apps, use a reverse-domain custom scheme (e.g. com.example.app://auth) instead of https.",
       "redirectUriPlaceholder": "https://app.example.com/auth/callback",
       "redirectUriKindLabel": "Redirect URI type",
       "redirectUriKindLogin": "Login",
@@ -196,6 +196,7 @@
       "generic": "Something went wrong. Please try again.",
       "urlInvalid": "Please enter a valid URL.",
       "urlInsecure": "Please enter a valid URL. In production, app and callback URLs must use https and a public host.",
+      "redirectUriInvalid": "Please enter a valid redirect URI. Custom schemes must use reverse-domain notation, e.g. com.example.app://callback.",
       "logoInvalidType": "Please choose a PNG, JPEG, WebP, or SVG image.",
       "logoTooLarge": "That image is too large. Please choose one under 250KB.",
       "invalidHexColor": "Enter a 6-digit hex color (e.g. #0F172A).",
@@ -701,6 +702,7 @@
       "title": "Authentication",
       "headerSubtitle": "Security is crucial for us.",
       "subtitle": "We've sent a message containing a 6-digit code to {email}.",
+      "spamNotice": "Not there? Check your spam folder",
       "codeLabel": "Enter code:",
       "digitAriaLabel": "Digit {position} of {total}",
       "verifying": "Verifying...",
@@ -873,6 +875,11 @@
         "heading": "We couldn't sign you in",
         "body": "That account isn't set up for this application.",
         "hint": "If you were invited, sign in with the email address the invitation was sent to, or ask an administrator to invite you."
+      },
+      "social_signup_unavailable": {
+        "heading": "Sign-up isn't available for this app",
+        "body": "This application doesn't support creating a new account this way.",
+        "hint": "Ask an administrator to invite you, or sign in with an existing account instead."
       },
       "social_email_unverified": {
         "heading": "Email address not verified",

@@ -108,12 +108,17 @@ test.describe('OAuth authorize → admin /oauth-error redirect (super-admin auth
     expect(finalUrl.searchParams.get('state')).toBe('pw-state-org-mismatch')
   })
 
-  test('missing PKCE parameters redirects to /oauth-error?code=invalid_request', async ({
+  test('missing PKCE parameters redirects to the client with error=invalid_request', async ({
     page,
     request,
   }) => {
     const platformApp = await fetchPlatformApp(request)
 
+    // bug-0305 (token.controller.ts, RFC 6749 §4.1.2.1): redirect_uri is
+    // validated before the PKCE-requirement check, so once it's confirmed
+    // valid — as it is here, since it origin-matches the platform app's own
+    // url — a PKCE failure redirects back to the CLIENT as
+    // `error=invalid_request`, not to ${ADMIN_URL}/oauth-error.
     await page.goto(
       buildAuthorizeUrl({
         client_id: platformApp.publicId,
@@ -124,9 +129,9 @@ test.describe('OAuth authorize → admin /oauth-error redirect (super-admin auth
     )
 
     const finalUrl = new URL(page.url())
-    expect(finalUrl.origin).toBe(new URL(ADMIN_URL).origin)
-    expect(finalUrl.pathname).toBe('/oauth-error')
-    expect(finalUrl.searchParams.get('code')).toBe('invalid_request')
+    expect(finalUrl.origin + finalUrl.pathname).toBe(`${platformApp.url.replace(/\/$/, '')}/cb`)
+    expect(finalUrl.searchParams.get('error')).toBe('invalid_request')
+    expect(finalUrl.searchParams.get('state')).toBe('pw-state-no-pkce')
   })
 
   test('valid authorize call redirects back to redirect_uri with a code (success path)', async ({

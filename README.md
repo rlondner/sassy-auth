@@ -208,10 +208,20 @@ For production deployment to Render with Neon Postgres — including custom doma
 [`render.yaml`](render.yaml) Blueprint, production Dockerfiles, and a local mock
 layout on custom ports — see **[DEPLOYMENT.md](DEPLOYMENT.md)**.
 
+Render is the live deployment. A manual, `workflow_dispatch`-only Cloud Run
+alternative that deploys the same images alongside Render without touching DNS
+is documented in **[docs/gcp-deployment.md](docs/gcp-deployment.md)**.
+
 If the admin console and auth server live on sibling subdomains (the normal
 case in production), set [`COOKIE_DOMAIN`](#cross-subdomain-cookies-required-for-live-deployments) —
 without it, third-party sign-in loops forever between `/login` and
 `/oauth/authorize`.
+
+A parallel, manual-only Cloud Run deployment path also exists alongside
+Render (same Neon database, same public domains — the cutover is a DNS
+change, not a data migration); see
+**[docs/gcp-deployment.md](docs/gcp-deployment.md)**. Render remains the
+live deployment until that cutover happens by hand.
 
 ## Quick Start (Flox)
 
@@ -445,6 +455,14 @@ dev`.
 `apps/admin`'s dev server is plain HTTP on `:3001` — it no longer
 self-generates its own certificate (the `next dev --experimental-https`
 flag was dropped once the Caddy proxy below took over that role).
+
+`AUTH_SERVER_HTTPS` (`true`/`false`, optional) overrides whether
+`auth-server` listens over TLS, independent of `NODE_ENV`. By default
+the server serves HTTPS unless `NODE_ENV=production`; set this
+explicitly when a `NODE_ENV=production` run still needs the dev TLS
+listener (e.g. `pnpm start` behind the Caddy proxy below, which always
+proxies over TLS). Render never sets this var, so real production
+deploys are unaffected.
 
 ### 6b. Optional — Caddy proxy for prod-like hostnames (Windows only)
 
@@ -762,6 +780,7 @@ How the `redirect_uri` is validated depends on whether the app has any registere
 
 - **Default (no `login` URI registered for the app):** the `redirect_uri` must share an origin (scheme + host + port) with the app's registered `url`. Any path under that origin is accepted. This is the pre-OIDC behavior, preserved so existing apps keep working unchanged.
 - **One or more `login` URIs registered:** the `redirect_uri` must exactly match one of them (scheme + host + port + path + query). A single trailing-slash difference in the path is tolerated; everything else must match byte-for-byte.
+- **Custom (mobile/native) schemes:** a registered redirect URI may use a non-http(s) scheme for mobile/native apps, provided the scheme is reverse-domain notation (e.g. `com.example.app://auth`, per RFC 8252 §7.1) rather than a bare word. Any redirect to a custom-scheme URI requires a PKCE `code_challenge` at `/authorize` — the confidential-client exemption from PKCE does not apply to a custom-scheme redirect, even for an app that also has a client secret.
 
 A `redirect_uri` that doesn't satisfy the applicable rule returns `400 invalid_redirect_uri`. Note that registering an app whose `url` or a registered redirect URI uses `http` or a `localhost`/loopback host requires the auth server to run with `SASSY_AUTH_ALLOW_INSECURE_APP_URLS=true`; by default both must be `https` with a public host (see [Environment Variables](#environment-variables)).
 
@@ -1014,16 +1033,21 @@ Setup steps (provider console configuration, env vars) are in
 [`docs/social-auth-setup.md`](docs/social-auth-setup.md); this section covers
 the behavior.
 
-**Invite-only — not a signup method.** Social sign-in only ever *links* to an
-existing, active `SaUser`; it never creates one. A user must already have been
-provisioned (by an admin, or via an accepted invitation) before their first
-"Sign in with Google/Microsoft/Apple" click will work. An unrecognised
-identity is refused, with no `User`, `SaUser`, or org row created as a side
-effect. First sign-in matches on `(providerId, sub)` if a link already exists,
-and otherwise on an email address the provider asserts is verified.
-Just-in-time provisioning and domain-claimed orgs (an org auto-admitting users
-whose email domain matches) are both deliberately out of scope — see
-[Known Limitations](#known-limitations).
+**Invite-only by default — a signup method only for JIT-eligible apps.**
+Social sign-in only ever *links* to an existing, active `SaUser` unless the
+app has both `defaultOrgId` and `defaultRoleId` configured, in which case an
+unrecognised identity is provisioned into that default org/role instead of
+being refused. For an app without that configuration, a user must already
+have been provisioned (by an admin, or via an accepted invitation) before
+their first "Sign in with Google/Microsoft/Apple" click will work, and an
+unrecognised identity is refused with no `User`, `SaUser`, or org row created
+as a side effect. First sign-in matches on `(providerId, sub)` if a link
+already exists, and otherwise on an email address the provider asserts is
+verified. Domain-claimed orgs (an org auto-admitting users whose email domain
+matches) remain out of scope — see [Known Limitations](#known-limitations).
+See
+[`docs/superpowers/specs/2026-10-30-social-jit-signup-design.md`](docs/superpowers/specs/2026-10-30-social-jit-signup-design.md)
+for the just-in-time signup design.
 
 **Credentials are deployment-global.** One `clientId`/`clientSecret` pair per
 provider is configured for the whole deployment via environment variables;
@@ -1498,8 +1522,8 @@ Deleting a user only removes the `SaUser` row — the BetterAuth `User`, `Accoun
 **LIKE wildcard characters not escaped in search.**
 The `q` parameter across all list endpoints does not escape `%` and `_` wildcards in LIKE queries. Users can inject LIKE patterns. Tracked as **bug-0188**.
 
-**Social sign-in is invite-only, with no self-service alternative.**
-Google/Microsoft/Apple sign-in only links to an existing, active `SaUser` — there is no just-in-time provisioning of a new user or org, and no domain-claimed orgs (an org auto-admitting users whose email matches a verified domain). A user who has not been provisioned by an admin or an invitation cannot get in via a social button, no matter how legitimate their identity. Both are deliberately deferred; the linking logic is centralized so they can be added later without rework. See [`docs/social-auth-setup.md`](docs/social-auth-setup.md) and the [Social Sign-In](#social-sign-in) section.
+**Social sign-in is invite-only except for apps configured for just-in-time signup.**
+Google/Microsoft/Apple sign-in only links to an existing, active `SaUser`, unless the app has both `defaultOrgId` and `defaultRoleId` set, in which case an unrecognised identity is provisioned into that default org/role on first sign-in instead of being refused. For an app without that configuration, a user who has not been provisioned by an admin or an invitation cannot get in via a social button, no matter how legitimate their identity. Domain-claimed orgs (an org auto-admitting users whose email matches a verified domain) remain deliberately deferred. See [`docs/social-auth-setup.md`](docs/social-auth-setup.md), [`docs/superpowers/specs/2026-10-30-social-jit-signup-design.md`](docs/superpowers/specs/2026-10-30-social-jit-signup-design.md), and the [Social Sign-In](#social-sign-in) section.
 
 **Social provider credentials are deployment-global, not per-app.**
 Each of Google/Microsoft/Apple has one `clientId`/`clientSecret` pair for the whole deployment. Individual apps can opt a configured provider in or out, but cannot register their own OAuth client. Per-app credentials (with the encryption-at-rest and key-rotation work that requires) are deferred; the data model is shaped to add them later.

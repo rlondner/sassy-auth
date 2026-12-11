@@ -49,7 +49,7 @@ import { OauthTokenExchangeDto } from './dto/oauth-token-exchange.dto';
 import { OauthService } from './oauth.service';
 import { TokenService } from './token.service';
 import { RefreshTokenService } from './refresh-token.service';
-import { assertRedirectUriAllowed, assertPostLogoutRedirectUriAllowed } from './redirect-uri';
+import { assertRedirectUriAllowed, assertPostLogoutRedirectUriAllowed, isCustomSchemeRedirect } from './redirect-uri';
 import { buildClientErrorRedirectUrl, buildOauthErrorRedirectUrl, extractTokenErrorCode } from './oauth-error-redirect';
 import { AUTH_THROTTLE } from '../common/config/rate-limit-config';
 import { LoggerService } from '../common/logger/logger.service';
@@ -169,19 +169,14 @@ export class TokenController {
         throw new NotFoundException(TokenErrorCode.APP_NOT_FOUND);
       }
 
-      // PKCE is mandatory for public clients. Confidential clients may omit it —
-      // the client secret provides the same protection — but a challenge, when
-      // sent, must still be S256. This must run after the app lookup, since
-      // whether PKCE can be omitted depends on the app's client type.
-      const isConfidential = app.clientSecretHash !== null;
-      if (codeChallenge) {
-        if (codeChallengeMethod !== 'S256') {
-          throw new BadRequestException(TokenErrorCode.INVALID_REQUEST);
-        }
-      } else if (!isConfidential) {
-        throw new BadRequestException(TokenErrorCode.INVALID_REQUEST);
-      }
-
+      // bug-0305: validate redirect_uri against the app's registry BEFORE
+      // the PKCE-requirement check below. isCustomSchemeRedirect() reads the
+      // raw, attacker-controlled redirect_uri — deciding PKCE requirements
+      // from it first meant an unregistered/malicious redirect_uri could
+      // surface as a generic PKCE `invalid_request` instead of the correct
+      // `INVALID_REDIRECT_URI`, masking the real failure reason (still
+      // fail-closed either way, since this request is never redirected to
+      // an unvalidated redirect_uri regardless of which check fires first).
       try {
         assertRedirectUriAllowed(redirectUri, app);
         redirectUriValidated = true;
@@ -192,6 +187,25 @@ export class TokenController {
           attemptedOrigin: (() => { try { return new URL(redirectUri).origin; } catch { return '<unparseable>'; } })(),
         });
         throw err;
+      }
+
+      // PKCE is mandatory for public clients. Confidential clients may omit it —
+      // the client secret provides the same protection — but a challenge, when
+      // sent, must still be S256. This must run after the app lookup, since
+      // whether PKCE can be omitted depends on the app's client type.
+      const isConfidential = app.clientSecretHash !== null;
+      // A custom-scheme redirect is always treated as public for PKCE
+      // purposes — a client secret embedded in a distributed app binary
+      // can't be kept confidential, so the confidential-client exemption
+      // from PKCE must not apply to it even if the app also has a secret
+      // configured for other flows.
+      const pkceRequired = !isConfidential || isCustomSchemeRedirect(redirectUri);
+      if (codeChallenge) {
+        if (codeChallengeMethod !== 'S256') {
+          throw new BadRequestException(TokenErrorCode.INVALID_REQUEST);
+        }
+      } else if (pkceRequired) {
+        throw new BadRequestException(TokenErrorCode.INVALID_REQUEST);
       }
 
       const session = await auth.api.getSession({

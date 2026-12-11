@@ -16,7 +16,11 @@ import { sendSignInOtp } from './otp-sender';
 import { otpTestStore } from './otp-test-store';
 import { buildSocialProviders } from '../social/build-social-providers';
 import { stubProviderConfig } from '../social/stub-provider';
-import { providerFromSignInMethod, signInMethodFromPath } from '../social/sign-in-method';
+import {
+  providerFromSignInMethod,
+  resolveProviderForSocialSignup,
+  signInMethodFromPath,
+} from '../social/sign-in-method';
 import { resolveHookRoutePath } from '../social/resolve-hook-route-path';
 import { classifyCallbackOutcome } from '../social/classify-callback-outcome';
 import { recordFederationEvent } from '../social/record-federation-event';
@@ -26,9 +30,12 @@ import { resolveOutstandingConsent } from '../consent/resolve-outstanding-consen
 import { resolveCountryFromIp } from '../common/geoip/geoip.service';
 import { appendConsentRedirect } from '../social/resolve-social-consent-redirect';
 import { resolveAppForResetToken } from './resolve-app-for-reset-token';
+import type { AuthApiExtras } from './auth-api-extras';
 import { notifyActivation } from '../activation/notify-activation';
 import { resolvePasswordPolicy, getFailedPasswordRules, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH_FLOOR } from './password-policy';
 import { envInt, AUTH_THROTTLE } from '../common/config/rate-limit-config';
+import { readSocialSignupContext, captureSocialSignupClientId } from '../social/social-signup-context';
+import { provisionSocialSignupUser } from '../social/provision-social-signup-user';
 
 // Front-ends allowed to proxy BetterAuth calls (sign-in, sign-out, etc.).
 // Undici's default `Sec-Fetch-Mode: cors` makes server-to-server calls look
@@ -74,6 +81,68 @@ const authLogger = createAppLogger();
 // ../social/resolve-hook-route-path.ts (moved there in the fix-round-1
 // review pass so it can be unit-tested directly) for the full source
 // evidence and the reconstruction logic.
+
+// task-11: a spread of a conditional array (`...(x ? [plugin] : [])`) widens
+// the whole `plugins` array from a tuple to a plain `Plugin[]` union, which
+// breaks better-auth 1.7's `InferAPI` endpoint inference for every plugin in
+// the array (auth.api.createVerificationOTP and friends stop type-checking
+// even though they still exist at runtime). Building the always-present
+// plugins as a `const`-asserted tuple and spreading it into either branch of
+// a plain ternary keeps both branches genuine tuples, which `InferAPI` can
+// still walk.
+const basePlugins = [
+  magicLink({
+    sendMagicLink: async ({ email, url }) => {
+      // bug-0163: the magic-link URL is a bearer credential —
+      // whoever holds the URL can authenticate as `email`. Console
+      // logging it is fine in dev (visible to the developer running
+      // the server) but in production the log lands in a shared
+      // stream (docker logs, Sentry, Datadog, etc.) that operators
+      // and any log-forwarding pipeline can read — turning every
+      // magic-link send into a credential leak.
+      // Wire the real send in production; dev keeps the log so the
+      // developer flow (click link in terminal) still works.
+      if (process.env.NODE_ENV !== 'production') {
+        console.log(`[magic-link] ${email} → ${url}`);
+      }
+    },
+  }),
+  emailOTP({
+    otpLength: 6,
+    expiresIn: 300,
+    allowedAttempts: 3,
+    disableSignUp: true,
+    rateLimit: { window: 60, max: 5 },
+    sendVerificationOTP: async ({ email, otp, type }: { email: string; otp: string; type: string }) => {
+      await sendSignInOtp(
+        {
+          db: prisma,
+          emailer: getEmailer(),
+          store: otpTestStore,
+          logger: authLogger,
+          isTest: process.env.NODE_ENV === 'test',
+        },
+        { email, otp, type },
+      );
+    },
+  }),
+  twoFactor({
+    issuer: 'Sassy Auth',
+    // 10 backup codes (matches the spec; default is also 10, explicit for
+    // reviewability).
+    backupCodeOptions: { amount: 10 },
+    // skipVerificationOnEnable stays false (default): 2FA is not active
+    // until the user confirms with a live TOTP code. This prevents lockout
+    // from a mis-scanned QR.
+  }),
+  openAPI({ disableDefaultReference: true }),
+] as const;
+
+// task-11: registers no routes at all unless E2E_STUB_IDP_URL is set AND
+// NODE_ENV is exactly 'test' or 'development' — see stub-provider.ts. Empty
+// in production, and empty on every ambiguous NODE_ENV a blocklist would
+// fail open on (unset, 'Production', '').
+const stubPlugins = stubProviderConfig(process.env);
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: 'postgresql' }),
@@ -221,11 +290,45 @@ export const auth = betterAuth({
   // orphaned from an SaUser (bug-0151) — one BetterAuth user with
   // no SaUser is a no-op that must not fail the sign-in.
   databaseHooks: {
+    user: {
+      create: {
+        after: async (
+          user: { id: string; email: string; name: string },
+          ctx?: { path?: string; params?: Record<string, string | undefined> } | null,
+        ) => {
+          const { clientId, givenName, familyName } = readSocialSignupContext();
+          // Only a social-provider signup reaches this with a non-null
+          // clientId (captured in hooks.before above, scoped to
+          // /callback/:id). Email/password signup provisions its SaUser
+          // itself (registration.service.ts) and never goes through this
+          // path with a captured clientId, so this hook is a no-op for it.
+          if (!clientId) return;
+          // Real provider id, reusing the same route-template
+          // reconstruction + validation chain task-4's
+          // session.create.before hook already relies on (resolveHookRoutePath
+          // -> signInMethodFromPath -> providerFromSignInMethod, composed in
+          // resolveProviderForSocialSignup). Falls back to the 'social'
+          // placeholder only if that chain can't resolve a provider from
+          // this hook's context, which should not happen for a genuine
+          // /callback/:id request.
+          const provider = resolveProviderForSocialSignup(ctx);
+          await provisionSocialSignupUser(prisma, {
+            betterAuthUserId: user.id,
+            email: user.email,
+            name: user.name,
+            provider,
+            clientId,
+            givenName,
+            familyName,
+          });
+        },
+      },
+    },
     session: {
       create: {
         before: async (
           session: { userId: string },
-          ctx?: { path?: string; params?: Record<string, string> } | null,
+          ctx?: { path?: string; params?: Record<string, string | undefined> } | null,
         ) => {
           const gate = await evaluateSessionGate(prisma, session.userId);
           if (!gate.allowed) {
@@ -302,9 +405,51 @@ export const auth = betterAuth({
   // this same handler, not a second `hooks` block.
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
-      if (ctx.path === '/sign-in/email') {
+      if (ctx.path === '/sign-in/email' && process.env.NODE_ENV !== 'production') {
         const email = (ctx.body as { email?: string } | undefined)?.email;
         console.log(`[auth-server] Sign-in attempt for ${email ?? 'unknown'}`);
+      }
+
+      // JIT social signup (design doc 2026-10-30, §3a): recover which app
+      // this callback targets, so the later databaseHooks.user.create.after
+      // hook (which has no direct access to ctx.query/ctx.body) can decide
+      // eligibility. MUST be read-only — this deployment's
+      // storeStateStrategy resolves to "database" (set whenever
+      // options.database is set and options.account.storeStateStrategy
+      // isn't overridden, per @better-auth/core's create-context.mjs; true
+      // here), and that strategy's own parseState call (made later, by
+      // BetterAuth's real /callback/:id handler) DELETES the Verification
+      // row it reads — calling parseState ourselves a second time here
+      // would delete it first and break every social sign-in on the second,
+      // real call. findVerificationValue is a plain read.
+      //
+      // `ctx.path` is the route TEMPLATE (see resolveHookRoutePath above),
+      // and BetterAuth's bundled socialProviders callback and the
+      // genericOAuth plugin's callback (used by the e2e stub IdP) are
+      // registered at two different templates — `/callback/:id` and
+      // `/oauth2/callback/:providerId` respectively. A literal `===`
+      // against only the first silently skips this capture for every
+      // genericOAuth-based provider, so this reuses the same
+      // resolveHookRoutePath -> signInMethodFromPath composition used
+      // elsewhere in this file to recognize either template.
+      if (signInMethodFromPath(resolveHookRoutePath(ctx))?.startsWith('ext:')) {
+        const state = (ctx.query as { state?: string } | undefined)?.state
+          ?? (ctx.body as { state?: string } | undefined)?.state;
+        let clientId: string | null = null;
+        if (state) {
+          try {
+            const row = await ctx.context.internalAdapter.findVerificationValue(state);
+            if (row) {
+              const parsed = JSON.parse(row.value) as { callbackURL?: string };
+              if (parsed.callbackURL) {
+                clientId = new URL(parsed.callbackURL).searchParams.get('client_id');
+              }
+            }
+          } catch {
+            clientId = null;
+          }
+        }
+        captureSocialSignupClientId(clientId);
       }
 
       // task-7: /reset-password has no server-side complexity check by
@@ -334,9 +479,18 @@ export const auth = betterAuth({
       // task-8: only the OAuth callback route is in scope here. Matched by
       // route TEMPLATE + params, same reconstruction task-4 already
       // established for databaseHooks (see resolveHookRoutePath) — `ctx.path`
-      // is `/callback/:id` (callback.mjs:20), never the literal request path.
-      if (ctx.path !== '/callback/:id') return;
-      const providerId = (ctx.params as Record<string, string> | undefined)?.id;
+      // is a route template (`/callback/:id` for BetterAuth's bundled
+      // socialProviders, or `/oauth2/callback/:providerId` for the
+      // genericOAuth plugin used by the e2e stub IdP), never the literal
+      // request path. A literal `===` against only `/callback/:id` would
+      // skip this entire gate for genericOAuth-driven sign-ins, so this
+      // reuses the same resolveHookRoutePath -> signInMethodFromPath
+      // composition used elsewhere in this file to recognize either
+      // template.
+      const resolvedAfterPath = resolveHookRoutePath(ctx);
+      if (!signInMethodFromPath(resolvedAfterPath)?.startsWith('ext:')) return;
+      const providerId = (ctx.params as Record<string, string> | undefined)?.id
+        ?? (ctx.params as Record<string, string> | undefined)?.providerId;
 
       // task-8: classifyCallbackOutcome reads BetterAuth's OWN redirect/error
       // from ctx.context.returned — see classify-callback-outcome.ts for the
@@ -535,7 +689,10 @@ export const auth = betterAuth({
         // only runs on a real request, long after module evaluation (and
         // thus the `auth` binding) has completed.
         await sendVerificationCode(
-          { createOtp: (d) => auth.api.createVerificationOTP({ body: d }), emailer: getEmailer() },
+          {
+            createOtp: (d) => (auth.api as unknown as AuthApiExtras).createVerificationOTP({ body: d }),
+            emailer: getEmailer(),
+          },
           { email: user.email, firstName, appName, branding },
         );
         return;
@@ -582,58 +739,7 @@ export const auth = betterAuth({
   // and deliberately does NOT trust any provider. GitHub is intentionally
   // dropped here: it was never surfaced in any UI and is out of scope.
   socialProviders: buildSocialProviders(process.env),
-  plugins: [
-    magicLink({
-      sendMagicLink: async ({ email, url }) => {
-        // bug-0163: the magic-link URL is a bearer credential —
-        // whoever holds the URL can authenticate as `email`. Console
-        // logging it is fine in dev (visible to the developer running
-        // the server) but in production the log lands in a shared
-        // stream (docker logs, Sentry, Datadog, etc.) that operators
-        // and any log-forwarding pipeline can read — turning every
-        // magic-link send into a credential leak.
-        // Wire the real send in production; dev keeps the log so the
-        // developer flow (click link in terminal) still works.
-        if (process.env.NODE_ENV !== 'production') {
-          console.log(`[magic-link] ${email} → ${url}`);
-        }
-      },
-    }),
-    emailOTP({
-      otpLength: 6,
-      expiresIn: 300,
-      allowedAttempts: 3,
-      disableSignUp: true,
-      rateLimit: { window: 60, max: 5 },
-      sendVerificationOTP: async ({ email, otp, type }: { email: string; otp: string; type: string }) => {
-        await sendSignInOtp(
-          {
-            db: prisma,
-            emailer: getEmailer(),
-            store: otpTestStore,
-            logger: authLogger,
-            isTest: process.env.NODE_ENV === 'test',
-          },
-          { email, otp, type },
-        );
-      },
-    }),
-    twoFactor({
-      issuer: 'Sassy Auth',
-      // 10 backup codes (matches the spec; default is also 10, explicit for
-      // reviewability).
-      backupCodeOptions: { amount: 10 },
-      // skipVerificationOnEnable stays false (default): 2FA is not active
-      // until the user confirms with a live TOTP code. This prevents lockout
-      // from a mis-scanned QR.
-    }),
-    openAPI({ disableDefaultReference: true }),
-    // task-11: registers no routes at all unless E2E_STUB_IDP_URL is set AND
-    // NODE_ENV is exactly 'test' or 'development' — see stub-provider.ts.
-    // Empty in production, and empty on every ambiguous NODE_ENV a
-    // blocklist would fail open on (unset, 'Production', '').
-    ...(stubProviderConfig(process.env).length
-      ? [genericOAuth({ config: stubProviderConfig(process.env) as never })]
-      : []),
-  ],
+  plugins: stubPlugins.length
+    ? [...basePlugins, genericOAuth({ config: stubPlugins as never })]
+    : [...basePlugins],
 });

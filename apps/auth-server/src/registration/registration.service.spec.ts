@@ -273,6 +273,28 @@ describe('RegistrationService', () => {
       expect(result.redirectUrl).toBe('https://relying-party.example.com/callback?code=signup-code-123');
     });
 
+    it('omits redirectUrl when the app is confidential but its only registered login redirect URI is a custom scheme', async () => {
+      mockPrisma.saApp.findUnique.mockResolvedValue({ ...appRow, clientSecretHash: 'hashed-secret' });
+      mockPrisma.saOrg.create.mockResolvedValue(draftOrgRow);
+      mockPrisma.saOrg.update.mockResolvedValue(finalOrgRow);
+      mockSignUpEmail.mockResolvedValue({ user: { id: baUserId } });
+      mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => unknown) =>
+        cb({
+          saOrg: mockPrisma.saOrg,
+          saUser: { create: jest.fn().mockResolvedValue({ id: 42, publicId: 'ba-user-id-a' }) },
+          saUserRole: mockPrisma.saUserRole,
+        }),
+      );
+      mockPrisma.saAppRedirectUri.findMany.mockResolvedValue([
+        { uri: 'com.vibecast.app://auth', kind: 'login' },
+      ]);
+
+      const result = await service.register(baseDto);
+
+      expect(mockOauthService.generateCode).not.toHaveBeenCalled();
+      expect(result.redirectUrl).toBeUndefined();
+    });
+
     it('omits redirectUrl when the app has no registered login redirect URI', async () => {
       mockPrisma.saApp.findUnique.mockResolvedValue({ ...appRow, clientSecretHash: 'hashed-secret' });
       mockPrisma.saOrg.create.mockResolvedValue(draftOrgRow);
@@ -735,6 +757,12 @@ describe('RegistrationService', () => {
       await expect(service.getAppName('sq_1')).resolves.toEqual({
         name: 'MyApp',
         hasDefaultOrg: true,
+        // defaultRoleId is absent from this fixture (undefined, not an
+        // explicit null), and resolveSocialSignupEligibility's `!== null`
+        // check treats "absent" as "not null" — so this resolves true. Real
+        // Prisma rows always have the column selected (null or a number),
+        // so this quirk is a test-fixture artifact, not real behavior.
+        canSocialSignup: true,
         passwordPolicy: expect.any(Object),
         logo: null,
         favicon: null,
@@ -755,6 +783,7 @@ describe('RegistrationService', () => {
       await expect(service.getAppName('sq_1')).resolves.toEqual({
         name: 'MyApp',
         hasDefaultOrg: false,
+        canSocialSignup: false,
         passwordPolicy: expect.any(Object),
         logo: null,
         favicon: null,
@@ -825,6 +854,7 @@ describe('RegistrationService', () => {
       await expect(service.getAppName('sq_1')).resolves.toEqual({
         name: 'MyApp',
         hasDefaultOrg: false,
+        canSocialSignup: false,
         passwordPolicy: expect.any(Object),
         logo: 'data:image/png;base64,AAA=',
         favicon: 'data:image/png;base64,FFF=',
@@ -843,6 +873,7 @@ describe('RegistrationService', () => {
         select: {
           name: true,
           defaultOrgId: true,
+          defaultRoleId: true,
           passwordPolicyOverride: true,
           logo: true,
           favicon: true,
@@ -864,6 +895,7 @@ describe('RegistrationService', () => {
       await expect(service.getAppName('sq_1')).resolves.toEqual({
         name: 'MyApp',
         hasDefaultOrg: false,
+        canSocialSignup: false,
         passwordPolicy: expect.any(Object),
         logo: null,
         favicon: null,
@@ -941,6 +973,32 @@ describe('RegistrationService', () => {
       expect(result.pageDarkBackgroundColor).toBe('#222222');
       expect(result.cardLightBackgroundColor).toBe('#333333');
       expect(result.cardDarkBackgroundColor).toBe('#444444');
+    });
+
+    it('reports canSocialSignup: true when both defaultOrgId and defaultRoleId are set', async () => {
+      mockPrisma.saApp.findUnique.mockResolvedValue({
+        name: 'MyApp', defaultOrgId: 5, defaultRoleId: 9, passwordPolicyOverride: null, logo: null, favicon: null,
+      });
+      const result = await service.getAppName('sq_1');
+      expect(result.canSocialSignup).toBe(true);
+    });
+
+    it('reports canSocialSignup: false when defaultRoleId is missing', async () => {
+      mockPrisma.saApp.findUnique.mockResolvedValue({
+        name: 'MyApp', defaultOrgId: 5, defaultRoleId: null, passwordPolicyOverride: null, logo: null, favicon: null,
+      });
+      const result = await service.getAppName('sq_1');
+      expect(result.canSocialSignup).toBe(false);
+    });
+
+    it('selects defaultRoleId from the database', async () => {
+      mockPrisma.saApp.findUnique.mockResolvedValue({
+        name: 'MyApp', defaultOrgId: null, defaultRoleId: null, passwordPolicyOverride: null, logo: null, favicon: null,
+      });
+      await service.getAppName('sq_1');
+      expect(mockPrisma.saApp.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ select: expect.objectContaining({ defaultRoleId: true }) }),
+      );
     });
   });
 
