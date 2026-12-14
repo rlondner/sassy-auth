@@ -85,6 +85,19 @@ jobs:
           git push origin HEAD:dev || { git pull --rebase origin dev && git push origin HEAD:dev; }
 
       - name: Dispatch staging deploy
+        # Skip entirely when nothing was bumped (bug-0315), and treat a
+        # disabled target workflow as a no-op rather than a hard failure
+        # (bug-0315): deploy-render-staging.yml is currently
+        # disabled_manually while the project runs its GCP/Cloud Run
+        # deploy path instead (see docs/gcp-deployment.md). A genuine
+        # dispatch error against an *active* workflow still fails the job.
+        if: steps.bump.outputs.message != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy-render-staging.yml --ref dev
+        run: |
+          state=$(gh api "repos/${{ github.repository }}/actions/workflows/deploy-render-staging.yml" --jq .state)
+          if [ "$state" != "active" ]; then
+            echo "::warning::deploy-render-staging.yml is '$state', not 'active' — skipping dispatch."
+            exit 0
+          fi
+          gh workflow run deploy-render-staging.yml --ref dev
