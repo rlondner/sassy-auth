@@ -4,6 +4,45 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-14
+
+Zero commits landed on `dev` in the last 24 hours; the tip (`874b6a5`)
+is 3 days old. Since the last committed review (2026-11-24), exactly
+one substantive commit reached `dev`: `c4f2666` (2026-12-11), which
+resolved the 13+-day `better-auth` 1.0.0→1.7.7 lockfile-drift blocker
+flagged as the top risk on 2026-11-24 — fixed by direct commit rather
+than via its own tracking PR (`#468`/bug-0299), which was closed
+unmerged along with 20 other PRs in a single bulk-close on 2026-12-09.
+
+**New bug found and fixed: bug-0315.** `.github/workflows/version-bump.yml`
+has reported CI `failure` on every single `dev` push since it was
+introduced (2026-11-25) — not because the version bump itself fails,
+but because its last step unconditionally dispatches
+`deploy-render-staging.yml`, which is `disabled_manually` on GitHub
+(the project has moved to a GCP/Cloud Run deploy path). Dispatching a
+disabled workflow returns `HTTP 422`, failing the whole run. Fixed by
+checking the target workflow's state before dispatching and treating
+"disabled" as a soft no-op instead of a hard failure. See
+[bug-0315.md](./docs/history/bugs/bug-0315.md).
+
+**PR backlog cleared, but not merged.** The 12+ open PRs flagged as a
+standing risk in prior reviews are gone — `gh pr list --state open`
+now returns 0 — but they were all closed without merging in a bulk
+action on 2026-12-09, not reviewed and landed individually. Several of
+the closed bug-fix PRs (bug-0307 through bug-0313) may still describe
+live, unaddressed issues. See TODO for the recommended triage.
+
+**README checked against `.env.example`** — all 66 variables are
+documented; no gap found, no changes needed this run.
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-14.md](./docs/history/todo/TODO_2026-12-14.md) for
+follow-ups (the bulk-closed PR backlog, a CI anomaly on the
+merge-to-master PR, stale local worktrees) and
+[BUGS_2026-12-14.md](./docs/history/bugs/BUGS_2026-12-14.md) for the
+full verification catalog.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
