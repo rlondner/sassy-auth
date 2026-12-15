@@ -4,6 +4,66 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-15
+
+Zero commits landed on `dev` in the last 24 hours; the tip (`874b6a5`)
+is 4 days old. The only activity in the window was the 2026-12-14
+daily-review run's own output, still sitting unmerged in PRs #504
+(docs bundle) and #505 (bug-0315 fix) — both are now `CLEAN`/
+`MERGEABLE` with every check passing, the first time in weeks either
+has been in a mergeable state. **Recommend merging #504 and #505
+before the next run.**
+
+**The open-PR backlog "collapse" from 19 (2026-12-08) to 2 was not a
+merge wave — it was another bulk-close.** `gh pr view` on the
+formerly-"closed"-but-believed-fixed bug PRs (#482/bug-0306,
+#493/bug-0311, #496/bug-0312, #498/bug-0313, #500/bug-0314) shows
+`mergedAt: null` for all five: they were closed without merging,
+continuing the exact 2026-12-09 pattern already documented in
+`TODO_2026-12-14.md`. Re-verified each one's underlying fix against
+current `dev`:
+
+- **bug-0306** (lockfile) and **bug-0314** (stale e2e assertion) —
+  independently re-fixed by direct pushes to `dev` (`c4f2666`,
+  `73a5bb1` on 2026-12-11) before their PRs were closed. No action
+  needed; these two are genuinely resolved.
+- **bug-0311** (scheduled Trivy scan never hard-fails on CRITICAL
+  CVEs), **bug-0312** (`trivy-action@master`, unpinned, holds
+  `security-events: write`), and **bug-0313** (no Dependabot config
+  for `github-actions`) — all three regressions are still live on
+  `dev`. Re-filed and re-fixed this run as **bug-0317/#507**,
+  **bug-0318/#508**, and **bug-0319/#509**.
+
+**New Critical finding: bug-0316 (PR #506).** While re-verifying
+bug-0311's claim, checked whether the CVE it exists to catch
+(bug-0310's `dompurify` GHSA-cg2g-xh64-v4q7) is actually patched.
+It isn't — `dompurify` is still `3.4.15` on `dev`. This CVE has now
+been "fixed" three times (bug-0299's PR #468, bug-0310's PR #491,
+and this run) without the one-line `pnpm.overrides` fix ever reaching
+`dev`. Fixed again in PR #506; given the pattern, **this one in
+particular needs a human merge, not another filing.**
+
+**Two more closed-unmerged branches, verified still relevant and
+re-fixed:** `bug-0307` (turbo.json missing `passThroughEnv` for 15
+env vars the app actually reads — re-fixed as **bug-0320/#510**) and
+`bug-0308` (hardcoded Express `trust proxy` hop count, latent until a
+second proxy hop is ever added in front of either deployment —
+re-fixed as **bug-0321/#511**, cherry-picked unchanged from the
+original commit, which applied cleanly).
+
+**`bug-0309`'s gap is already covered** — its fix
+(`if: steps.bump.outputs.message != ''` on the staging-deploy dispatch
+step) is identical to part of bug-0315's already-open PR #505; not
+re-filed separately.
+
+**README vs. `.env.example`:** diffed again — no drift, no changes
+needed (the `TRUST_PROXY_HOPS` doc additions live in PR #511 and will
+land with it).
+
+See [TODO_2026-12-15.md](./docs/history/todo/TODO_2026-12-15.md) and
+[BUGS_2026-12-15.md](./docs/history/bugs/BUGS_2026-12-15.md) for full
+detail.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
