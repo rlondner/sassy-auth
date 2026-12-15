@@ -24,7 +24,8 @@
   "pnpm": {
     "overrides": {
       "sharp": "^0.35.5",
-      "cross-spawn": "^7.1.0"
+      "cross-spawn": "^7.1.0",
+      "dompurify": "^3.4.17"
     }
   }
 }
