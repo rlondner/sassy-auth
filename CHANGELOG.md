@@ -4,6 +4,41 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-16
+
+Two commits landed on `dev` in the last 24 hours: the merge of PR #506
+(bug-0316, `b5b6ecb`) pinning `dompurify` to `^3.4.17` via
+`pnpm.overrides` — resolving a CRITICAL `SAFE_FOR_TEMPLATES`
+sanitizer-bypass CVE (GHSA-cg2g-xh64-v4q7) that had been live on `dev`
+since at least 2026-11-10 across three separate filings
+(bug-0299 → bug-0310 → bug-0316) — and the auto-bump workflow's
+follow-on version commit (`525caf7`).
+
+**No new code bugs found this run.** Targeted re-read of the only
+code touched recently (the one-line dependency override) plus the
+resource-server FastAPI sample's OAuth/telemetry code found nothing
+new; see BUGS for the verification narrative.
+
+**README gap found and fixed.** `apps/resource-server-fastapi/.env.example`
+defines `DD_API_KEY`, `DD_SITE`, and `PKCE_STATE_TTL_SECONDS` — all
+wired into real behavior and covered by `tests/test_telemetry.py` —
+but none were documented in the root `README.md`'s "Sample Resource
+Server" env-var table. Added the three missing rows.
+
+**Standing top risk, unchanged:** merge discipline, not filing, is the
+bottleneck. 7 PRs (#504, #505, #507–#512) are green, `MERGEABLE`, and
+1–2 days old with zero technical blockers. The 2026-12-09 bulk-close
+pattern has not recurred this cycle (an improvement over the last two
+runs), but nothing beyond PR #506 has merged either. See TODO for the
+recommended merge order.
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-16.md](./docs/history/todo/TODO_2026-12-16.md) for
+follow-ups (the unmerged-PR backlog, worktree cleanup) and
+[BUGS_2026-12-16.md](./docs/history/bugs/BUGS_2026-12-16.md) for the
+full verification catalog.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR

@@ -1332,6 +1332,9 @@ uvicorn app.main:app --port 8010 --reload
 | `SASSY_CLIENT_ID`     | `sa_app.publicId` for this resource server (from seed output) |
 | `RS_BASE_URL`         | Public URL of this server (e.g. `http://localhost:8010`)      |
 | `REDIRECT_URI`        | OAuth callback URL (e.g. `http://localhost:8010/auth/callback`) |
+| `PKCE_STATE_TTL_SECONDS` | How long a pending PKCE state/verifier pair is held before being purged (default `600`) |
+| `DD_API_KEY`          | Datadog API key; when set, traces and metrics are exported via OTLP/HTTP to Datadog. Leave blank to disable. |
+| `DD_SITE`             | Datadog site used to build the OTLP intake URL (default `datadoghq.com`) |
 
 Routes:
 
