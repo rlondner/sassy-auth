@@ -76,8 +76,16 @@ export class MeService {
     appPublicId: string,
     ip: string,
   ): Promise<{ outstanding: Array<{ documentType: ConsentDocumentType; url: string }> }> {
-    const user = await prisma.saUser.findUnique({ where: { betterAuthUserId: baId }, select: { id: true } });
+    const user = await prisma.saUser.findUnique({
+      where: { betterAuthUserId: baId },
+      select: { id: true, org: { select: { app: { select: { publicId: true } } } } },
+    });
     if (!user) throw new ForbiddenException();
+    // bug-0323: a SaUser belongs to exactly one org, which belongs to
+    // exactly one app — self-service consent can only ever apply to
+    // that app. Without this check, appPublicId (not a secret) could
+    // name any other app and write a forged acceptance row for it.
+    if (user.org.app.publicId !== appPublicId) throw new ForbiddenException();
     const app = await prisma.saApp.findUnique({
       where: { publicId: appPublicId },
       select: { id: true, privacyPolicyUrl: true, termsUrl: true, gdprUrl: true },
@@ -94,8 +102,13 @@ export class MeService {
     ip: string,
     accepted: ConsentDocumentType[],
   ): Promise<void> {
-    const user = await prisma.saUser.findUnique({ where: { betterAuthUserId: baId }, select: { id: true } });
+    const user = await prisma.saUser.findUnique({
+      where: { betterAuthUserId: baId },
+      select: { id: true, org: { select: { app: { select: { publicId: true } } } } },
+    });
     if (!user) throw new ForbiddenException();
+    // bug-0323: see getOutstandingConsent above — same cross-app guard.
+    if (user.org.app.publicId !== appPublicId) throw new ForbiddenException();
     const app = await prisma.saApp.findUnique({
       where: { publicId: appPublicId },
       select: { id: true, privacyPolicyUrl: true, termsUrl: true, gdprUrl: true },

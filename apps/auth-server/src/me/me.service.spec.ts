@@ -97,19 +97,28 @@ describe('MeService consent', () => {
     });
 
     it('throws NotFoundException when the app does not exist', async () => {
-      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100 });
+      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100, org: { app: { publicId: 'sq_1' } } });
       mockPrisma.saApp.findUnique.mockResolvedValue(null);
       await expect(service.getOutstandingConsent('ba-1', 'sq_1', 'unknown')).rejects.toThrow(NotFoundException);
     });
 
     it('returns the outstanding documents for the caller against the named app', async () => {
-      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100 });
+      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100, org: { app: { publicId: 'sq_1' } } });
       mockPrisma.saApp.findUnique.mockResolvedValue({
         id: 1, privacyPolicyUrl: 'https://a.example.com/privacy', termsUrl: null, gdprUrl: null,
       });
       mockPrisma.saUserConsent.findMany.mockResolvedValue([]);
       const result = await service.getOutstandingConsent('ba-1', 'sq_1', 'unknown');
       expect(result).toEqual({ outstanding: [{ documentType: 'privacy_policy', url: 'https://a.example.com/privacy' }] });
+    });
+
+    // bug-0323: appPublicId is caller-supplied and not a secret. Without
+    // this guard, a user belonging to App A's org could query (and, via
+    // recordMyConsent, forge an acceptance row for) App B's consent docs.
+    it('throws ForbiddenException when appPublicId does not match the caller\'s own app', async () => {
+      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100, org: { app: { publicId: 'sq_1' } } });
+      await expect(service.getOutstandingConsent('ba-1', 'sq_other-app', 'unknown')).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.saApp.findUnique).not.toHaveBeenCalled();
     });
   });
 
@@ -119,7 +128,7 @@ describe('MeService consent', () => {
       // that contradicted both the brief's own inline comment and the task's stated
       // security property, which both say a non-outstanding `accepted` entry (not
       // required, or already accepted) must be silently ignored, not rejected.
-      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100 });
+      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100, org: { app: { publicId: 'sq_1' } } });
       mockPrisma.saApp.findUnique.mockResolvedValue({ id: 1, privacyPolicyUrl: null, termsUrl: null, gdprUrl: null });
       mockPrisma.saUserConsent.findMany.mockResolvedValue([]);
       await expect(service.recordMyConsent('ba-1', 'sq_1', 'unknown', ['privacy_policy'])).resolves.toBeUndefined();
@@ -127,7 +136,7 @@ describe('MeService consent', () => {
     });
 
     it('throws BadRequestException when the accepted set does not cover every outstanding document', async () => {
-      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100 });
+      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100, org: { app: { publicId: 'sq_1' } } });
       mockPrisma.saApp.findUnique.mockResolvedValue({
         id: 1, privacyPolicyUrl: 'https://a.example.com/privacy', termsUrl: 'https://a.example.com/terms', gdprUrl: null,
       });
@@ -138,7 +147,7 @@ describe('MeService consent', () => {
     });
 
     it('records consent for every outstanding document when the accepted set covers them all', async () => {
-      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100 });
+      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100, org: { app: { publicId: 'sq_1' } } });
       mockPrisma.saApp.findUnique.mockResolvedValue({
         id: 1, privacyPolicyUrl: 'https://a.example.com/privacy', termsUrl: null, gdprUrl: null,
       });
@@ -150,7 +159,7 @@ describe('MeService consent', () => {
     });
 
     it('silently ignores an accepted entry naming a document that is not outstanding', async () => {
-      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100 });
+      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100, org: { app: { publicId: 'sq_1' } } });
       mockPrisma.saApp.findUnique.mockResolvedValue({
         id: 1, privacyPolicyUrl: 'https://a.example.com/privacy', termsUrl: null, gdprUrl: null,
       });
@@ -159,6 +168,17 @@ describe('MeService consent', () => {
       expect(mockPrisma.saUserConsent.createMany).toHaveBeenCalledWith({
         data: [{ saUserId: 100, appId: 1, documentType: 'privacy_policy', url: 'https://a.example.com/privacy' }],
       });
+    });
+
+    // bug-0323: a forged request naming a different app's publicId must
+    // be rejected before any consent row can be written for it.
+    it('throws ForbiddenException and records nothing when appPublicId does not match the caller\'s own app', async () => {
+      mockPrisma.saUser.findUnique.mockResolvedValue({ id: 100, org: { app: { publicId: 'sq_1' } } });
+      await expect(
+        service.recordMyConsent('ba-1', 'sq_other-app', 'unknown', ['privacy_policy']),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.saApp.findUnique).not.toHaveBeenCalled();
+      expect(mockPrisma.saUserConsent.createMany).not.toHaveBeenCalled();
     });
   });
 });
