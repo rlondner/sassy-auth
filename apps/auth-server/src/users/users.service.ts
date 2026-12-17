@@ -421,6 +421,17 @@ export class UsersService {
     });
     if (!role) throw new NotFoundException('Role not found');
 
+    // bug-0322: mirror resolveRoleIdsForApp's app-scope check. Without
+    // this, a caller holding org.users.manage for their own org could
+    // attach a role that belongs to a different app to one of their
+    // users, the same cross-app RBAC contamination setUserRoles already
+    // guards against via resolveRoleIdsForApp.
+    const org = await prisma.saOrg.findUnique({ where: { id: user.orgId } });
+    if (!org) throw new NotFoundException('User org not found');
+    if (role.appId !== org.appId) {
+      throw new BadRequestException('Role belongs to a different app');
+    }
+
     const systemPermNames = role.permissions
       .filter((rp) => rp.permission.isSystem)
       .map((rp) => rp.permission.name);
@@ -472,6 +483,15 @@ export class UsersService {
       },
     });
     if (!role) throw new NotFoundException('Role not found');
+
+    // bug-0322: same app-scope check as assignRole — a role publicId is
+    // not a secret, so without this a caller could also probe/remove a
+    // different app's role from one of their own users.
+    const org = await prisma.saOrg.findUnique({ where: { id: user.orgId } });
+    if (!org) throw new NotFoundException('User org not found');
+    if (role.appId !== org.appId) {
+      throw new BadRequestException('Role belongs to a different app');
+    }
 
     const systemPermNames = role.permissions
       .filter((rp) => rp.permission.isSystem)
