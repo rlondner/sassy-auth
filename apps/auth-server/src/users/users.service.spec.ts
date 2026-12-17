@@ -492,7 +492,8 @@ describe('UsersService', () => {
   describe('assignRole', () => {
     it('creates a SaUserRole link', async () => {
       mockPrisma.saUser.findUnique.mockResolvedValue(makeSaUser());
-      mockPrisma.saRole.findUnique.mockResolvedValue({ id: 5, publicId: 'role1', permissions: [] });
+      mockPrisma.saOrg.findUnique.mockResolvedValue({ id: 1, appId: 1 });
+      mockPrisma.saRole.findUnique.mockResolvedValue({ id: 5, publicId: 'role1', appId: 1, permissions: [] });
       mockPrisma.saUserRole.create.mockResolvedValue(undefined);
       await expect(service.assignRole('ba-caller', 'usr1', { roleId: 'role1' })).resolves.toBeUndefined();
       expect(mockPrisma.saUserRole.create).toHaveBeenCalledWith({
@@ -513,7 +514,8 @@ describe('UsersService', () => {
 
     it('is idempotent when the role is already assigned (Prisma P2002)', async () => {
       mockPrisma.saUser.findUnique.mockResolvedValue(makeSaUser());
-      mockPrisma.saRole.findUnique.mockResolvedValue({ id: 5, publicId: 'role1', permissions: [] });
+      mockPrisma.saOrg.findUnique.mockResolvedValue({ id: 1, appId: 1 });
+      mockPrisma.saRole.findUnique.mockResolvedValue({ id: 5, publicId: 'role1', appId: 1, permissions: [] });
       mockPrisma.saUserRole.create.mockImplementationOnce(() => {
         const err = new Error('Unique constraint failed');
         (err as Error & { code?: string }).code = 'P2002';
@@ -521,17 +523,43 @@ describe('UsersService', () => {
       });
       await expect(service.assignRole('ba-caller', 'usr1', { roleId: 'role1' })).resolves.toBeUndefined();
     });
+
+    // bug-0322: a role publicId is not a secret (sqid-encoded sequential
+    // id); without an app-scope check here, a caller with org.users.manage
+    // for their own org could attach a role belonging to a different app
+    // to one of their users, the same contamination setUserRoles already
+    // guards against via resolveRoleIdsForApp.
+    it('throws BadRequestException when the role belongs to a different app', async () => {
+      mockPrisma.saUser.findUnique.mockResolvedValue(makeSaUser());
+      mockPrisma.saOrg.findUnique.mockResolvedValue({ id: 1, appId: 1 });
+      mockPrisma.saRole.findUnique.mockResolvedValue({ id: 5, publicId: 'role1', appId: 2, permissions: [] });
+      await expect(
+        service.assignRole('ba-caller', 'usr1', { roleId: 'role1' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(mockPrisma.saUserRole.create).not.toHaveBeenCalled();
+    });
   });
 
   describe('removeRole', () => {
     it('deletes the SaUserRole link', async () => {
       mockPrisma.saUser.findUnique.mockResolvedValue(makeSaUser());
-      mockPrisma.saRole.findUnique.mockResolvedValue({ id: 5, publicId: 'role1', permissions: [] });
+      mockPrisma.saOrg.findUnique.mockResolvedValue({ id: 1, appId: 1 });
+      mockPrisma.saRole.findUnique.mockResolvedValue({ id: 5, publicId: 'role1', appId: 1, permissions: [] });
       mockPrisma.saUserRole.delete.mockResolvedValue(undefined);
       await expect(service.removeRole('ba-caller', 'usr1', 'role1')).resolves.toBeUndefined();
       expect(mockPrisma.saUserRole.delete).toHaveBeenCalledWith({
         where: { userId_roleId: { userId: 1, roleId: 5 } },
       });
+    });
+
+    it('throws BadRequestException when the role belongs to a different app', async () => {
+      mockPrisma.saUser.findUnique.mockResolvedValue(makeSaUser());
+      mockPrisma.saOrg.findUnique.mockResolvedValue({ id: 1, appId: 1 });
+      mockPrisma.saRole.findUnique.mockResolvedValue({ id: 5, publicId: 'role1', appId: 2, permissions: [] });
+      await expect(
+        service.removeRole('ba-caller', 'usr1', 'role1'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(mockPrisma.saUserRole.delete).not.toHaveBeenCalled();
     });
   });
 
@@ -653,7 +681,8 @@ describe('UsersService', () => {
   describe('assignRole re-throw non-P2002 error', () => {
     it('re-throws unexpected errors from prisma.saUserRole.create', async () => {
       mockPrisma.saUser.findUnique.mockResolvedValue(makeSaUser());
-      mockPrisma.saRole.findUnique.mockResolvedValue({ id: 5, publicId: 'role1', permissions: [] });
+      mockPrisma.saOrg.findUnique.mockResolvedValue({ id: 1, appId: 1 });
+      mockPrisma.saRole.findUnique.mockResolvedValue({ id: 5, publicId: 'role1', appId: 1, permissions: [] });
       const unexpected = new Error('DB timeout');
       mockPrisma.saUserRole.create.mockImplementationOnce(() => Promise.reject(unexpected));
       await expect(service.assignRole('ba-caller', 'usr1', { roleId: 'role1' })).rejects.toThrow('DB timeout');
@@ -1008,9 +1037,11 @@ describe('UsersService', () => {
   describe('assignRole escalation guard', () => {
     it('rejects assigning a role whose perms include a system perm the caller lacks', async () => {
       mockPrisma.saUser.findUnique.mockResolvedValueOnce(makeSaUser());
+      mockPrisma.saOrg.findUnique.mockResolvedValueOnce({ id: 1, appId: 1 });
       mockPrisma.saRole.findUnique.mockResolvedValueOnce({
         id: 5,
         publicId: 'role1',
+        appId: 1,
         permissions: [
           { permission: { name: 'org.roles.manage', isSystem: true } },
         ],
@@ -1029,9 +1060,11 @@ describe('UsersService', () => {
 
     it('allows assigning a role with only non-system perms', async () => {
       mockPrisma.saUser.findUnique.mockResolvedValueOnce(makeSaUser());
+      mockPrisma.saOrg.findUnique.mockResolvedValueOnce({ id: 1, appId: 1 });
       mockPrisma.saRole.findUnique.mockResolvedValueOnce({
         id: 5,
         publicId: 'role1',
+        appId: 1,
         permissions: [
           { permission: { name: 'apps.read', isSystem: false } },
         ],
@@ -1056,9 +1089,11 @@ describe('UsersService', () => {
   describe('removeRole escalation guard (bug-0097)', () => {
     it('rejects removing a role whose perms include a system perm the caller lacks', async () => {
       mockPrisma.saUser.findUnique.mockResolvedValueOnce(makeSaUser());
+      mockPrisma.saOrg.findUnique.mockResolvedValueOnce({ id: 1, appId: 1 });
       mockPrisma.saRole.findUnique.mockResolvedValueOnce({
         id: 5,
         publicId: 'role1',
+        appId: 1,
         permissions: [
           { permission: { name: 'org.roles.manage', isSystem: true } },
         ],
@@ -1077,9 +1112,11 @@ describe('UsersService', () => {
 
     it('allows removing a role with only non-system perms', async () => {
       mockPrisma.saUser.findUnique.mockResolvedValueOnce(makeSaUser());
+      mockPrisma.saOrg.findUnique.mockResolvedValueOnce({ id: 1, appId: 1 });
       mockPrisma.saRole.findUnique.mockResolvedValueOnce({
         id: 5,
         publicId: 'role1',
+        appId: 1,
         permissions: [
           { permission: { name: 'apps.read', isSystem: false } },
         ],
