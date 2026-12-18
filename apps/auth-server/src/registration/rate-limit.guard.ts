@@ -1,4 +1,11 @@
-import { CanActivate, ExecutionContext, HttpException, Injectable } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  HttpException,
+  Injectable,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { recordRegistrationRateLimited } from '../telemetry/auth-metrics';
 import { resolveClientIp } from '../common/net/resolve-client-ip';
 
@@ -6,6 +13,16 @@ interface WindowEntry {
   count: number;
   windowStart: number;
 }
+
+// bug-0324: same unbounded-growth shape as bug-0220 (OauthCodeCleanupService),
+// just in memory instead of a DB table. Every distinct IP (or spoofed
+// X-Forwarded-For value — resolveClientIp trusts the left-most hop) that has
+// ever hit a guarded route leaves a permanent entry in `store`; nothing ever
+// removed one, even long after its window expired. Over the life of a
+// long-running process that is unbounded memory growth, and a remote actor
+// can accelerate it for free by varying X-Forwarded-For per request. Sweep on
+// the same 15-minute cadence as the other cleanup services for consistency.
+export const RATE_LIMIT_SWEEP_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
 
 /**
  * Simple in-memory per-IP fixed-window rate limiter.
@@ -18,8 +35,47 @@ interface WindowEntry {
  * shared store (Redis, etc.) is required for consistent enforcement across pods.
  */
 @Injectable()
-export class RateLimitGuard implements CanActivate {
+export class RateLimitGuard implements CanActivate, OnModuleInit, OnModuleDestroy {
   private readonly store = new Map<string, WindowEntry>();
+  private timer: NodeJS.Timeout | null = null;
+
+  onModuleInit(): void {
+    // Under NODE_ENV=test the suites drive `sweep()` directly; see
+    // OauthCodeCleanupService for the same reasoning.
+    if (process.env.NODE_ENV === 'test') return;
+
+    this.timer = setInterval(() => {
+      this.sweep();
+    }, RATE_LIMIT_SWEEP_INTERVAL_MS);
+
+    // Never let the sweep hold the event loop open past shutdown.
+    this.timer.unref();
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
+  /** Drop every entry whose window has already fully elapsed. Synchronous
+   * and side-effect-free beyond the Map itself, so safe to call directly
+   * from tests without the interval running. */
+  sweep(): void {
+    const now = Date.now();
+    const windowMs = this.windowMs;
+    for (const [key, entry] of this.store) {
+      if (now - entry.windowStart >= windowMs) {
+        this.store.delete(key);
+      }
+    }
+  }
+
+  /** Test seam: asserts the interval is not keeping the process alive. */
+  timerHasRef(): boolean {
+    return this.timer?.hasRef() ?? false;
+  }
 
   private get limit(): number {
     const raw = process.env.REGISTER_RATE_LIMIT;
