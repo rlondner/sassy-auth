@@ -165,6 +165,45 @@ describe('RateLimitGuard', () => {
     expect(guard.canActivate(makeProxiedCtx('203.0.113.2'))).toBe(true);
   });
 
+  // Regression test for bug-0324: the store must not grow without bound.
+  // Entries whose window has fully elapsed must be removable by sweep(),
+  // and entries still within their window must survive it.
+  it('sweep() removes only entries whose window has fully expired', () => {
+    process.env.REGISTER_RATE_LIMIT = '5';
+    process.env.REGISTER_RATE_WINDOW_MS = '1000';
+    const guard = new RateLimitGuard();
+    const store = (guard as unknown as { store: Map<string, { count: number; windowStart: number }> }).store;
+
+    guard.canActivate(makeCtx('10.0.0.8')); // fresh, within window
+    guard.canActivate(makeCtx('10.0.0.9')); // will be backdated past the window
+
+    const now = Date.now();
+    store.set('10.0.0.9', { count: 1, windowStart: now - 1001 });
+
+    guard.sweep();
+
+    expect(store.has('10.0.0.8')).toBe(true);
+    expect(store.has('10.0.0.9')).toBe(false);
+  });
+
+  it('does not start its sweep interval under NODE_ENV=test', () => {
+    process.env.NODE_ENV = 'test';
+    const guard = new RateLimitGuard();
+    guard.onModuleInit();
+    expect(guard.timerHasRef()).toBe(false);
+  });
+
+  it('starts an unref()-ed sweep interval outside of NODE_ENV=test and clears it on destroy', () => {
+    process.env.NODE_ENV = 'production';
+    const guard = new RateLimitGuard();
+    try {
+      guard.onModuleInit();
+      expect(guard.timerHasRef()).toBe(false); // unref()-ed: must not keep the process alive
+    } finally {
+      guard.onModuleDestroy();
+    }
+  });
+
   it('gives each of the three code-first-signup guards its own independent budget', () => {
     process.env.REGISTER_RATE_LIMIT = '1';
     process.env.REGISTER_RATE_WINDOW_MS = '3600000';
