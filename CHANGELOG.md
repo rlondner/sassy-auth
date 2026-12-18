@@ -4,6 +4,48 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-18
+
+Zero commits landed on `dev` since 2026-12-15 (`b5b6ecb`, merge of PR
+#506 — the bug-0316 `dompurify` CVE patch) — three days frozen, nothing
+to diff from commit history alone. CI (`e2e`, `typecheck`, `unit
+tests`, daily Trivy scan) is green on `dev`; the one red workflow is
+still the already-tracked `Version bump` failure (bug-0315, fix
+unmerged in PR #505).
+
+**One new bug found by direct code audit, fixed.** With no new commits
+to review and the RBAC/consent surfaces already covered on 2026-12-17,
+this run instead checked every long-lived in-process cache or counter
+in `apps/auth-server/src` against the sweep-on-a-timer convention the
+codebase already uses for exactly this failure mode
+(`OauthCodeCleanupService`, `AbandonedSignupCleanupService`):
+
+- **bug-0324** (Medium): `RateLimitGuard` and its four subclasses
+  (guarding `POST /api/register` and friends) each keep an in-memory
+  per-IP `Map` that is written on every request but never swept —
+  unbounded memory growth over a long-running process, acceleratable
+  for free by a remote caller varying `X-Forwarded-For`. Fixed by
+  giving it the same `OnModuleInit`/`OnModuleDestroy` 15-minute
+  `unref()`-ed sweep lifecycle already used elsewhere in this
+  codebase. Tested, PR opened against `dev`.
+
+See [BUGS_2026-12-18.md](./docs/history/bugs/BUGS_2026-12-18.md) for
+the full write-up.
+
+**The standing top risk kept getting worse.** The open-PR backlog is
+now 12 (13 with today's bug-0324 PR), with zero merges since PR #506
+three days ago. PR #507 (bug-0317, Trivy scheduled-scan hard-fail) is
+still the single highest-priority merge. See TODO for the full
+merge-order recommendation, including a flag on stray uncommitted WIP
+sitting in the `dev` working tree that duplicates open PRs #514/#515.
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-18.md](./docs/history/todo/TODO_2026-12-18.md) for
+follow-ups and
+[BUGS_2026-12-18.md](./docs/history/bugs/BUGS_2026-12-18.md) for the
+full verification catalog.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
