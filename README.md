@@ -591,6 +591,15 @@ Two NestJS throttler buckets (`@nestjs/throttler`), applied globally, keyed per-
 
 See also [Self-serve Registration rate limiting](#rate-limiting) for the separate, differently-defaulted `REGISTER_RATE_LIMIT`/`REGISTER_RATE_WINDOW_MS` pair that guards `POST /api/register`.
 
+### 2FA lockout (optional)
+
+Guards the session-less TOTP check behind `POST /api/token/direct/login` (`apps/auth-server/src/auth/verify-user-totp.ts`): after too many wrong codes in a row for a given account, further attempts are rejected outright — without touching the stored secret — until the lockout expires. This is per-account, not per-IP, and sits alongside (not instead of) the `auth` rate-limit bucket above.
+
+| Variable                         | Description                                                         | Default            |
+|-----------------------------------|----------------------------------------------------------------------|---------------------|
+| `TWO_FACTOR_MAX_FAILED_ATTEMPTS` | Consecutive wrong codes before the account is locked out.            | `5`                 |
+| `TWO_FACTOR_LOCKOUT_MS`          | Lockout duration in milliseconds once the threshold above is hit.    | `900000` (15 min)   |
+
 ### Cookie security (`NODE_ENV`, `COOKIE_SECURE`, `COOKIE_PREFIX`, `COOKIE_DOMAIN`)
 
 BetterAuth issues two cookies that matter here — the session cookie, and (when 2FA is involved) the two-factor-challenge and trust-device cookies. Four env vars jointly decide their name and attributes, and **both `apps/auth-server` and `apps/admin` must agree on all four** or sign-in breaks in one of two ways: either a sign-in that "succeeds" upstream but never actually logs the admin console in (the two sides disagree on the cookie's *name*), or a cookie the browser silently refuses to store at all (the two sides disagree on whether it needs `https`).
@@ -1023,6 +1032,8 @@ SassyAuth supports optional two-factor authentication on a per-app basis. Users 
 - `["pwd","otp","mfa"]` — password + TOTP one-time password (2FA satisfied)
 
 Resource servers can inspect the `amr` claim to gate sensitive operations.
+
+**Brute-force lockout:** the non-interactive TOTP check behind `POST /api/token/direct/login` locks an account out for `TWO_FACTOR_LOCKOUT_MS` (default 15 min) after `TWO_FACTOR_MAX_FAILED_ATTEMPTS` (default 5) consecutive wrong codes — see [2FA lockout](#2fa-lockout-optional) above.
 
 ---
 

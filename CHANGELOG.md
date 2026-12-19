@@ -4,6 +4,38 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-19
+
+Zero commits landed on `dev` since `b5b6ecb` (PR #506, bug-0316) on
+2026-12-15 — four days frozen, nothing to diff. CI (`e2e`, `typecheck`,
+`unit tests`, scheduled Trivy scan) is green on `dev` except the
+already-tracked `Version bump` workflow failure (bug-0315, fix
+unmerged in PR #505).
+
+**New bug found and fixed: 2FA lockout columns were never wired up
+(bug-0325, High).** `TwoFactor.failedVerificationCount`/`.lockedUntil`
+were added to the schema on 2026-11-24 specifically to let the 2FA
+verification flow lock an account out after repeated failed TOTP
+attempts — but no application code ever read or wrote them. The
+session-less TOTP check behind `/api/token/direct/login` had no
+brute-force defense beyond the per-IP throttle, which bug-0324 already
+showed is spoofable via `X-Forwarded-For`. Fixed: account locks for 15
+minutes after 5 consecutive failed codes, resets on success, rejects
+outright while locked without touching the secret. See
+[bug-0325.md](./docs/history/bugs/bug-0325.md).
+
+**README updated** with the configuration (env var) reference and
+local dev-machine run instructions, including the two new
+`TWO_FACTOR_MAX_FAILED_ATTEMPTS`/`TWO_FACTOR_LOCKOUT_MS` variables.
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-19.md](./docs/history/todo/TODO_2026-12-19.md) for
+follow-ups (merge-order recommendation for the now-15-PR open backlog,
+the stray WIP on the working tree, and lockout-as-DoS tradeoff notes)
+and [BUGS_2026-12-19.md](./docs/history/bugs/BUGS_2026-12-19.md) for
+the full verification catalog.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
