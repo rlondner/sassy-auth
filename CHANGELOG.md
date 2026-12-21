@@ -4,6 +4,42 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-21
+
+Zero commits landed on `dev` since 2026-12-15 (`b5b6ecb`, PR #506 —
+dompurify CVE patch) — six straight days frozen, nothing to diff. CI
+(scheduled Trivy scan) is green on `dev` every day through 2026-12-21.
+
+**No new code bugs found this run.** Reviewed invitations, roles,
+service-users, orgs, and the `main.ts` bootstrap specifically for the
+cross-app/cross-org scope-check gap that bug-0322 and bug-0323 both
+turned out to be — none found; see
+[BUGS_2026-12-21.md](./docs/history/bugs/BUGS_2026-12-21.md) for the
+module-by-module notes.
+
+**Found and stashed a stray uncommitted duplicate.** `dev`'s working
+tree had unstaged changes to `me.service.ts`/`users.service.ts` (+
+specs), byte-for-byte identical to already-open PR #514 (bug-0322) and
+PR #515 (bug-0323). Stashed rather than discarded, since dropping it
+outright would have been irreversible for no benefit once those PRs
+merge.
+
+**The standing top risk is now the merge backlog itself, not any one
+bug.** 16 open PRs, oldest 7 days (2026-12-14), every single one green
+and `MERGEABLE`. Nine of them are real fixes (bug-0315, bug-0317
+through bug-0325) sitting unmerged for no CI-visible reason, on top of
+bug-0299's three still-unmerged CVE-patch candidates (now 40+ days
+stale). Daily review is finding and fixing real things; the fixes are
+not landing. See TODO for the merge-order recommendation.
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-21.md](./docs/history/todo/TODO_2026-12-21.md) for
+follow-ups (the open-PR backlog, the stashed stray WIP, the bug-0299
+blocker) and
+[BUGS_2026-12-21.md](./docs/history/bugs/BUGS_2026-12-21.md) for the
+full verification catalog.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
