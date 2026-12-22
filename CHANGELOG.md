@@ -4,6 +4,41 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-22
+
+Zero commits landed on `dev` since 2026-12-15 (`b5b6ecb`, PR #506 —
+dompurify CVE patch) — **seven straight days frozen**, nothing to
+diff. The daily Trivy scan is green every day over that span,
+including today's run.
+
+**No new code bugs found this run.** Audited `AppsService` (app
+CRUD, client/webhook secret rotation), `ServiceUsersService`
+(service-token role assign/remove), and `SocialController` /
+`SocialService` (public provider list, authenticated settings/update)
+specifically for the cross-app/cross-org scope-check gap class that
+bug-0322 and bug-0323 turned out to be. All three hold up: app-scope
+and system-permission checks are present and independent where they
+need to be. See [BUGS_2026-12-22.md](docs/history/bugs/BUGS_2026-12-22.md).
+
+**`README.md` verified, not rewritten.** Diffed every variable in
+`.env.example` (66) against the README's Environment Variables
+section — all documented, nothing stale found. Left unchanged rather
+than rewriting a file already in good shape.
+
+**The standing top risk is now the backlog itself, and it has grown.**
+17 open PRs against `dev`, all green and `MERGEABLE`, oldest 8 days
+(#504/#505, 2026-12-14) — ten of them real fixes (#505, #507–511,
+#514, #515, #517, #519), seven docs-only. None have merged in a week.
+See [TODO_2026-12-22.md](docs/history/todo/TODO_2026-12-22.md) for
+the merge-order recommendation.
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-22.md](./docs/history/todo/TODO_2026-12-22.md) for
+follow-ups (the open-PR backlog, stale local worktrees) and
+[BUGS_2026-12-22.md](./docs/history/bugs/BUGS_2026-12-22.md) for the
+full verification catalog.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
