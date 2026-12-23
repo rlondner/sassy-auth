@@ -4,6 +4,48 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-23
+
+Zero commits landed on `dev` since 2026-12-15 (`b5b6ecb`, PR #506 —
+dompurify CVE patch) — eight straight days frozen, nothing new to
+diff. CI (`e2e`, `typecheck`, `unit tests`, daily Trivy scan) is fully
+green on `dev`.
+
+**No new code bugs found this run.** One candidate surfaced by this
+run's audit — the registration endpoints' `RateLimitGuard` (and its 4
+subclasses) never evicting expired entries from their in-memory
+`Map`, an unbounded-growth DoS risk on 5 public, unauthenticated
+signup routes — turned out to already have a correct, tested fix
+sitting unmerged in **PR #517 (bug-0324)**, open since 2026-12-18.
+Verified the PR's diff touches exactly the file and class in
+question and follows the established `OauthCodeCleanupService`
+sweep pattern. No new bug filed; see TODO for the merge
+recommendation instead.
+
+**The backlog is now 18 open PRs, none touched in the last 24h.**
+8 docs bundles (#504, #512, #513, #516, #518, #520, #521, #522) and
+10 fix PRs (#505, #507–#511, #514, #515, #517, #519) are all
+independently `MERGEABLE`, several (bug-0317 through bug-0325)
+carrying real security/correctness fixes that have sat unmerged for
+over a week. This is the same standing risk flagged
+in every review since 2026-11-24 — see TODO for the current
+prioritized merge order.
+
+Recovered and committed the local-only `CR_2026-12-22.md` review
+draft, left untracked in the working tree by the prior day's run
+(same recurring gap noted in several earlier TODOs).
+
+Verified [README.md](./README.md) against the current `dev` tree —
+every env var, flow, and script referenced in it still exists and
+matches; no documentation drift found, so no changes were made.
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-23.md](./docs/history/todo/TODO_2026-12-23.md) for
+follow-ups (the 19-PR merge backlog, oldest-first order) and
+[BUGS_2026-12-23.md](./docs/history/bugs/BUGS_2026-12-23.md) for the
+full verification catalog, including the PR #517 cross-check.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
