@@ -4,6 +4,51 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-24
+
+Zero commits landed on `dev` since 2026-12-15 (`b5b6ecb`, PR #506 —
+dompurify CVE patch) — nine straight days frozen, nothing new to
+diff. CI (`e2e`, `typecheck`, `unit tests`, daily Trivy scan) is
+fully green on `dev`.
+
+**No new code bugs found this run.** Re-audited cookie/session
+handling in `apps/admin/app/login/actions.ts` (the hand-rolled
+`Set-Cookie` parser `parseSessionCookie`/`forwardSessionCookie`) and
+CORS configuration — both already correct and already covered by
+prior bugs (bug-0158, bug-0293). No new, unfiled defect found.
+
+**Found and verified the real reason the same CI/security bugs keep
+reappearing.** PRs #507 (bug-0317), #508 (bug-0318) and #509
+(bug-0319) are each, by their own bug files' own account, the
+*second* filing of a fix that was already written, reviewed and
+merge-ready once before (as bug-0311, bug-0312, bug-0313
+respectively) — and lost when **21 open PRs were closed without
+merging in one bulk event on 2026-12-09** (`gh pr list --state
+closed` shows PRs #488–#502 all `mergedAt: null`, `closedAt:
+2026-12-09T21:03:*`). The dompurify CVE fix (bug-0299 → bug-0310 →
+bug-0316) shows the same pattern cost a real CVE three filings and
+roughly five weeks to actually land. [[project_daily_review_infra]]
+notes this recurs on a roughly biweekly cadence; the last bulk-close
+was 15 days ago, so another is plausible soon. See TODO for the
+recommendation — merge the backlog now, before it's lost again.
+
+**Stale local worktrees found.** `.worktrees/bug-0316` and
+`.worktrees/daily-review-2026-11-30` are checked out locally for
+branches that are already resolved (bug-0316 merged in #506;
+`daily-review-2026-11-30` is PR #490, one of the 2026-12-09
+bulk-closed PRs). Local-machine housekeeping only, not a `dev`
+change — flagged in TODO.
+
+**README.md re-verified current.** All 62 variables in `.env.example`
+are documented in README.md; no drift found, no changes made.
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-24.md](./docs/history/todo/TODO_2026-12-24.md) for
+follow-ups (the 18-PR merge backlog and the bulk-close risk) and
+[BUGS_2026-12-24.md](./docs/history/bugs/BUGS_2026-12-24.md) for the
+full verification catalog.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
