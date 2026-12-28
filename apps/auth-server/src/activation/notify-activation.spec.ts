@@ -13,6 +13,11 @@ jest.mock('../common/logger/winston.config', () => {
   return { createAppLogger: () => sharedLogger };
 });
 
+// Real DNS resolution has no place in a unit test (slow, flaky, network-
+// dependent) — mocked here so every existing test gets a public-looking
+// address by default; the DNS-rebinding tests below override it per case.
+jest.mock('dns/promises', () => ({ lookup: jest.fn() }));
+
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const mockLoggerInfo = (require('../common/logger/winston.config').createAppLogger() as { info: jest.Mock }).info;
 
@@ -21,6 +26,9 @@ const mockPrisma = require('@sassy-auth/db').prisma as {
   saOrg: { findUnique: jest.Mock };
   saAuditEvent: { create: jest.Mock };
 };
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const mockDnsLookup = require('dns/promises').lookup as jest.Mock;
 
 const saUser = {
   id: 1,
@@ -40,6 +48,8 @@ describe('notifyActivation', () => {
     jest.clearAllMocks();
     global.fetch = jest.fn();
     mockPrisma.saAuditEvent.create.mockResolvedValue(undefined);
+    mockDnsLookup.mockResolvedValue({ address: '93.184.216.34', family: 4 });
+    delete process.env.SASSY_AUTH_ALLOW_INSECURE_APP_URLS;
   });
 
   it('does nothing when the app has no activationWebhookUrl configured', async () => {
@@ -233,5 +243,68 @@ describe('notifyActivation', () => {
 
     await expect(notifyActivation(saUser)).resolves.toBeUndefined();
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  describe('SSRF / DNS-rebinding guard (bug-0326)', () => {
+    it('blocks delivery, does not call fetch, and does not retry when the webhook hostname resolves to a private address', async () => {
+      mockPrisma.saOrg.findUnique.mockResolvedValue({
+        app: { publicId: 'app_1', activationWebhookUrl: 'https://rp.example.com/hooks', activationWebhookSecret: 'whsec_test' },
+      });
+      // Simulates DNS rebinding: the hostname passed app-url-policy's
+      // write-time literal-IP check, but now resolves to an internal address.
+      mockDnsLookup.mockResolvedValue({ address: '169.254.169.254', family: 4 });
+
+      await notifyActivation(saUser);
+
+      expect(mockDnsLookup).toHaveBeenCalledWith('rp.example.com');
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(mockPrisma.saAuditEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          type: 'activation_webhook_failed',
+          reason: expect.stringContaining('blocked'),
+        }),
+      });
+    });
+
+    it('blocks delivery without a DNS lookup when the stored URL is itself a private IP literal', async () => {
+      mockPrisma.saOrg.findUnique.mockResolvedValue({
+        app: { publicId: 'app_1', activationWebhookUrl: 'https://10.0.0.5/hooks', activationWebhookSecret: 'whsec_test' },
+      });
+
+      await notifyActivation(saUser);
+
+      expect(mockDnsLookup).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(mockPrisma.saAuditEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ type: 'activation_webhook_failed' }),
+      });
+    });
+
+    it('fails closed (blocks) when DNS resolution itself errors', async () => {
+      mockPrisma.saOrg.findUnique.mockResolvedValue({
+        app: { publicId: 'app_1', activationWebhookUrl: 'https://rp.example.com/hooks', activationWebhookSecret: 'whsec_test' },
+      });
+      mockDnsLookup.mockRejectedValue(new Error('ENOTFOUND'));
+
+      await notifyActivation(saUser);
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(mockPrisma.saAuditEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ type: 'activation_webhook_failed' }),
+      });
+    });
+
+    it('skips the re-check and delivers normally when insecure app URLs are explicitly allowed', async () => {
+      process.env.SASSY_AUTH_ALLOW_INSECURE_APP_URLS = 'true';
+      mockPrisma.saOrg.findUnique.mockResolvedValue({
+        app: { publicId: 'app_1', activationWebhookUrl: 'http://localhost:4000/hooks', activationWebhookSecret: 'whsec_test' },
+      });
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, status: 200 });
+
+      await notifyActivation(saUser);
+
+      expect(mockDnsLookup).not.toHaveBeenCalled();
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
   });
 });

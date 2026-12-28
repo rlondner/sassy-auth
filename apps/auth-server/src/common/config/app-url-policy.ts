@@ -41,6 +41,20 @@ function isPrivateIPv6Literal(host: string): boolean {
 }
 
 /**
+ * Whether a literal IPv4 or IPv6 address (e.g. a DNS-resolved address, not a
+ * hostname) falls in a private, link-local, loopback, or otherwise
+ * non-public range. Intended for the exact re-check this module's docs call
+ * for: a caller that resolves an already-validated webhook/callback hostname
+ * immediately before each outbound request must reject the resolved address
+ * here to close the DNS-rebinding gap `isAppUrlAllowed` cannot cover.
+ */
+export function isPrivateAddressLiteral(address: string): boolean {
+  const normalized = address.toLowerCase();
+  if (LOOPBACK_HOSTS.has(normalized)) return true;
+  return isPrivateIPv4Literal(address) || isPrivateIPv6Literal(address);
+}
+
+/**
  * Validates an app or callback URL against the current security policy.
  * - Must be a parseable absolute URL with http/https protocol.
  * - Secure mode (default): requires https and a public host (rejects loopback
