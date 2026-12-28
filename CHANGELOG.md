@@ -4,6 +4,67 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-28
+
+Zero commits landed on `dev` since 2026-12-15 (`b5b6ecb`, PR #506 —
+dompurify CVE patch) — **13 straight days** frozen, the longest gap
+recorded in this review series. The open-PR backlog kept growing in
+that time regardless: **21 PRs** (`#504`–`#524`), none merged, none
+closed.
+
+**New finding: activation-webhook delivery SSRF via DNS rebinding
+(bug-0326).** `apps/auth-server/src/common/config/app-url-policy.ts`'s
+`isAppUrlAllowed` only rejects private-IP *literals* at write time —
+its own doc comment says a caller delivering to a previously-validated
+URL "should re-validate the resolved address immediately before each
+request," and `notifyActivation`/`postOnce`
+(`apps/auth-server/src/activation/notify-activation.ts`) never did.
+Since `activationWebhookUrl` is tenant-set via the admin console, a
+tenant could register a public-looking hostname, rebind its DNS to an
+internal/private address later, and trigger an activation to make
+auth-server POST a signed payload to that address. Fixed by
+re-resolving and re-checking the host immediately before every
+delivery attempt (including the retry), failing closed on an
+unparsable URL or lookup failure, skipped only under
+`SASSY_AUTH_ALLOW_INSECURE_APP_URLS=true`. See
+[bug-0326](./docs/history/bugs/bug-0326.md) and the fix PR against
+`dev`.
+
+**No other new code bugs found this run.** Also audited the admin
+webhook-secret rotation flow (no new finding; consistent with the
+rest of the codebase's one-time-reveal secret pattern) and verified
+all 66 `.env.example` variables remain documented in `README.md` with
+no drift. Added one short paragraph to the README's Activation
+Webhook section documenting the new DNS-rebinding re-check.
+
+**Standing top risk, unchanged and getting worse, not better.** The
+2026-12-09 bulk-close (21 open PRs closed with `mergedAt: null`, not
+merged) already cost this project a 13-day-longer exposure window on
+the dompurify CVE once. No new bulk-close has happened since, but the
+backlog is now larger (21 vs. 18 on 2026-12-24) and older (13 days vs.
+9) than when this was last flagged — merging it is necessary but not
+sufficient if whatever triggers the bulk-close isn't found and
+disabled first.
+
+**Root-caused the recurring stray-`CR_*.md` pattern.** A second,
+independent cloud scheduled trigger (`trig_01Ub7DhNmm1zHTjNLijfNrnW`,
+weekdays 4am ET) has been running its own daily review of this same
+repo since 2026-09-28, writing `docs/history/code_reviews/CR_*.md` but
+never committing it — explaining nearly every "recovered stale
+untracked draft" note in this changelog since 2026-11-11. Recovered
+three of its leftovers this run (`CR_2026-12-23.md`, `CR_2026-12-24.md`,
+`CR_2026-12-28.md`); the last one also surfaced a real, unmerged
+correctness bug in PR #519 (a non-atomic 2FA lockout counter). See
+TODO for the full diagnosis and recommendation.
+
+### Risky patterns / missing tests
+
+See [TODO_2026-12-28.md](./docs/history/todo/TODO_2026-12-28.md) for
+the full merge-order recommendation, the bulk-close risk, and the
+possible double-fire schedule issue, and
+[BUGS_2026-12-28.md](./docs/history/bugs/BUGS_2026-12-28.md) for the
+full catalog.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
