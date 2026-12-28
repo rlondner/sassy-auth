@@ -1,7 +1,9 @@
 import * as crypto from 'crypto';
+import { lookup as dnsLookup } from 'dns/promises';
 import { SeverityNumber, logs, type LogAttributes } from '@opentelemetry/api-logs';
 import { prisma } from '@sassy-auth/db';
 import { createAppLogger } from '../common/logger/winston.config';
+import { isInsecureAppUrlsAllowed, isPrivateAddressLiteral } from '../common/config/app-url-policy';
 
 const WEBHOOK_TIMEOUT_MS = 5000;
 
@@ -83,7 +85,37 @@ async function resolveDeliveryConfig(orgId: number): Promise<DeliveryConfig | nu
   return { activationWebhookUrl: org.app.activationWebhookUrl, activationWebhookSecret: org.app.activationWebhookSecret, appPublicId: org.app.publicId };
 }
 
+/**
+ * Re-checks the webhook host immediately before each delivery attempt, per
+ * app-url-policy.ts's own caveat: `isAppUrlAllowed` only rejects private-IP
+ * *literals* at write time, so a hostname an app owner controls the DNS for
+ * can still rebind to an internal/metadata address between config time and
+ * delivery time. Resolving here (right before `fetch`) can't fully close a
+ * rebind-after-DNS-lookup race, but it closes the much larger window between
+ * when the URL was saved and when it is actually called — which, for a
+ * fire-and-forget webhook with no fixed delivery schedule, can be days.
+ */
+async function isHostCurrentlyPrivate(url: string): Promise<boolean> {
+  if (isInsecureAppUrlsAllowed()) return false;
+  let hostname: string;
+  try {
+    hostname = new URL(url).hostname;
+  } catch {
+    return true; // unparsable URL — treat as unsafe, let the caller report it as a failure
+  }
+  if (isPrivateAddressLiteral(hostname)) return true;
+  try {
+    const { address } = await dnsLookup(hostname);
+    return isPrivateAddressLiteral(address);
+  } catch {
+    return true; // resolution failure — fail closed rather than risk an unresolved/unexpected target
+  }
+}
+
 async function postOnce(url: string, body: string, signature: string): Promise<{ ok: boolean; error: string | null }> {
+  if (await isHostCurrentlyPrivate(url)) {
+    return { ok: false, error: 'blocked: webhook host resolves to a private/internal address' };
+  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), WEBHOOK_TIMEOUT_MS);
   try {
@@ -109,6 +141,7 @@ async function postOnce(url: string, body: string, signature: string): Promise<{
 }
 
 function isRetryable(error: string): boolean {
+  if (error.startsWith('blocked: ')) return false; // re-resolving won't change an SSRF-blocked target
   return !error.startsWith('HTTP ') || error.startsWith('HTTP 5');
 }
 
