@@ -4,6 +4,55 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2027-01-01
+
+Zero commits landed on `dev` since `b5b6ecb` (2026-12-15, PR #506 —
+dompurify CVE patch) — **17 straight days** frozen, a new record for
+this review series (previous longest was 13 days, flagged 2026-12-28).
+The open-PR backlog is unchanged at **23 PRs** (`#504`–`#526`), all
+still `MERGEABLE`, none merged or closed since PR #506. No new
+bulk-close has occurred (confirmed via `gh pr list --state closed`
+back through 2026-12-09). CI stayed green the whole gap: the scheduled
+Trivy CVE scan on `dev` HEAD succeeded on every run from 2026-12-28
+through 2027-01-01.
+
+**No new code bugs found this run.** Re-audited the areas most prone
+to the cross-app/cross-tenant scope-check bug class already seen in
+bug-0322/bug-0323/bug-0325 — `PermissionsService`, `RolesService`
+(create/update/delete paths), `InvitationsService`'s token-claim
+transaction, the Turnstile captcha call, and the admin-triggered
+password-reset / resend-activation-email flows — and found each
+either already correctly scoped or, where a scope gap exists
+(`RolesService.createRole`/`updateRole`/`deleteRole` only accept
+`platform.roles.manage`, not the `checkPermissionForApp`+
+`org.roles.manage` pattern its own `listRoles`/`getRole` use), the gap
+is a missing feature (org-scoped admins can't self-serve role
+mutation) rather than an exploitable cross-tenant break, so it is
+noted in TODO as a product gap, not filed as a `bug-NNNN`. Highest
+existing bug number is still **bug-0326** (PR #525, open, unmerged);
+next available is **bug-0327**.
+
+**Good news: the duplicate-scheduler problem flagged 2026-12-28 is
+resolved.** The second, independent cloud trigger
+(`trig_01Ub7DhNmm1zHTjNLijfNrnW`) that had been silently duplicating
+this routine's work every weekday since 2026-09-28 (explaining nearly
+every "recovered stale `CR_*.md` draft" note since 2026-11-11) is now
+**disabled** — confirmed via the trigger API (`enabled: false`), with
+no run recorded since its 2026-12-28 19:50 UTC fire. No stray
+untracked files were found in the working tree this run.
+
+**README verified current — no changes needed.** All 66 variables in
+`.env.example` remain documented in `README.md`, no drift since the
+2026-12-28 check.
+
+### Risky patterns / missing tests
+
+See [TODO_2027-01-01.md](./docs/history/todo/TODO_2027-01-01.md) for
+the merge-order recommendation and the bulk-close risk (still
+unresolved), and
+[BUGS_2027-01-01.md](./docs/history/bugs/BUGS_2027-01-01.md) for the
+full verification catalog.
+
 ## [Unreleased] — 2026-11-24
 
 Zero commits landed on `dev` since 2026-11-19 (`2215689`, merge of PR
